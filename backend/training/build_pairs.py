@@ -4,9 +4,8 @@ Training Pair Generation for AEC Embedding Model
 Generates contrastive training pairs from collected AEC terms:
 1. Term-Definition pairs
 2. Synonym/Alias pairs
-3. Hierarchical parent-child pairs
+3. Hierarchical parent-child pairs (curated + ontology hierarchies)
 4. Cross-ontology alignment pairs
-5. ArXiv title-abstract pairs
 
 Outputs: data/processed/pairs.jsonl + eval_pairs.jsonl
 """
@@ -161,6 +160,10 @@ def generate_term_definition_pairs(terms: list[dict]) -> list[dict]:
     """Generate (term, definition) pairs."""
     pairs = []
     for term in terms:
+        # Uniclass descriptions are synthetic breadcrumbs, not real definitions;
+        # its hierarchy is captured by generate_parent_child_pairs instead.
+        if term["source"] == "uniclass2015":
+            continue
         if term.get("description") and len(term["description"]) > 20:
             pairs.append({
                 "anchor": term["text"],
@@ -251,18 +254,19 @@ def generate_cross_ontology_pairs() -> list[dict]:
     return pairs
 
 
-def generate_arxiv_pairs(terms: list[dict]) -> list[dict]:
-    """Generate title-abstract pairs from ArXiv papers."""
+def generate_parent_child_pairs(terms: list[dict]) -> list[dict]:
+    """Generate parent-child pairs from ontology hierarchies (IFC, Uniclass)."""
     pairs = []
     for term in terms:
-        if term["source"] == "arxiv" and term.get("description"):
+        parent = term.get("parent")
+        if parent and parent.lower() != term["text"].lower():
             pairs.append({
                 "anchor": term["text"],
-                "positive": term["description"],
-                "pair_type": "title_abstract",
-                "source": "arxiv",
+                "positive": parent,
+                "pair_type": "parent_child",
+                "source": term["source"],
             })
-    print(f"  ArXiv title-abstract pairs: {len(pairs)}")
+    print(f"  Ontology parent-child pairs: {len(pairs)}")
     return pairs
 
 
@@ -304,7 +308,7 @@ def build_all_pairs(eval_ratio: float = 0.1):
     all_pairs.extend(generate_synonym_pairs())
     all_pairs.extend(generate_hierarchy_pairs())
     all_pairs.extend(generate_cross_ontology_pairs())
-    all_pairs.extend(generate_arxiv_pairs(terms))
+    all_pairs.extend(generate_parent_child_pairs(terms))
     all_pairs.extend(generate_same_discipline_pairs(terms))
 
     # Shuffle and split

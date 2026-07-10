@@ -5,5 +5,6 @@ export function useSearch() {
   return useMutation({
     mutationFn: ({ query, k }: { query: string; k?: number }) =>
       searchViz(query, k ?? 10),
+    onError: (error) => console.error('Search failed:', error),
   })
 }

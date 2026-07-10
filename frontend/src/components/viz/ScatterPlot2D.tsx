@@ -1,7 +1,6 @@
-import { useRef, useMemo, useState, useCallback } from 'react'
-import { Canvas, useThree } from '@react-three/fiber'
+import { useMemo, useState, useCallback } from 'react'
+import { Canvas } from '@react-three/fiber'
 import { MapControls, Html, Text } from '@react-three/drei'
-import * as THREE from 'three'
 import type { VizPoint, ClusterInfo, GapRegion } from '../../types'
 import { getDisciplineColor } from '../../utils/colors'
 
@@ -69,18 +68,8 @@ function PointCloud2D({
         onClick={(e: any) => e.index !== undefined && onClick(points[e.index])}
       >
         <bufferGeometry>
-          <bufferAttribute
-            attach="attributes-position"
-            array={positions2D}
-            count={positions2D.length / 3}
-            itemSize={3}
-          />
-          <bufferAttribute
-            attach="attributes-color"
-            array={filteredColors}
-            count={filteredColors.length / 3}
-            itemSize={3}
-          />
+          <bufferAttribute attach="attributes-position" args={[positions2D, 3]} />
+          <bufferAttribute attach="attributes-color" args={[filteredColors, 3]} />
         </bufferGeometry>
         <pointsMaterial size={4} vertexColors sizeAttenuation={false} transparent opacity={0.9} />
       </points>

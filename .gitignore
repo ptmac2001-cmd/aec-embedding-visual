@@ -12,6 +12,10 @@ data/raw/
 data/models/
 data/viz/
 data/processed/
+backend/checkpoints/
+
+# Static assets ARE committed (needed for the GitHub Pages build):
+# frontend/public/data/ and frontend/public/models/
 
 # Environment
 .env

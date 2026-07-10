@@ -149,5 +149,7 @@ def classify_ifc_entity(entity_name: str, description: str = "") -> str:
         if name_lower.startswith(prefix):
             return discipline
 
-    # Fall back to keyword matching on description
-    return classify_discipline(f"{entity_name} {description}")
+    # Fall back to keyword matching on description. Strip the "Ifc" prefix so
+    # the "ifc" keyword doesn't skew every entity toward bim_digital.
+    clean_name = entity_name[3:] if name_lower.startswith("ifc") else entity_name
+    return classify_discipline(f"{clean_name} {description}")

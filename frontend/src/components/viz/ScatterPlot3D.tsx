@@ -1,9 +1,9 @@
 import { useMemo, useState, useCallback, useRef, useEffect } from 'react'
-import { Canvas, useThree } from '@react-three/fiber'
+import { Canvas } from '@react-three/fiber'
 import { OrbitControls, Html, Billboard, Text } from '@react-three/drei'
 import type { OrbitControls as OrbitControlsType } from 'three-stdlib'
 import * as THREE from 'three'
-import type { VizPoint, ClusterInfo, GapRegion } from '../../types'
+import type { VizPoint, ClusterInfo } from '../../types'
 import { getDisciplineColor } from '../../utils/colors'
 
 // Create a circular point sprite texture
@@ -70,18 +70,8 @@ function PointCloud({
       }}
     >
       <bufferGeometry>
-        <bufferAttribute
-          attach="attributes-position"
-          array={positions}
-          count={positions.length / 3}
-          itemSize={3}
-        />
-        <bufferAttribute
-          attach="attributes-color"
-          array={filteredColors}
-          count={filteredColors.length / 3}
-          itemSize={3}
-        />
+        <bufferAttribute attach="attributes-position" args={[positions, 3]} />
+        <bufferAttribute attach="attributes-color" args={[filteredColors, 3]} />
       </bufferGeometry>
       <pointsMaterial
         size={0.08}
@@ -99,9 +89,16 @@ function PointCloud({
 }
 
 function ClusterLabels({ clusters }: { clusters: ClusterInfo[] }) {
+  // Only show labels for the largest clusters to avoid clutter
+  const topClusters = useMemo(() => {
+    return [...clusters]
+      .sort((a, b) => b.size - a.size)
+      .slice(0, 15)
+  }, [clusters])
+
   return (
     <>
-      {clusters.map((c) => (
+      {topClusters.map((c) => (
         <Billboard key={c.cluster_id} position={[c.centroid_x, c.centroid_y, c.centroid_z ?? 0]}>
           <Text
             fontSize={0.15}
@@ -115,19 +112,6 @@ function ClusterLabels({ clusters }: { clusters: ClusterInfo[] }) {
             {c.label}
           </Text>
         </Billboard>
-      ))}
-    </>
-  )
-}
-
-function GapMarkers({ gaps }: { gaps: GapRegion[] }) {
-  return (
-    <>
-      {gaps.map((g, i) => (
-        <mesh key={i} position={[g.x, g.y, g.z ?? 0]}>
-          <sphereGeometry args={[g.radius * 0.15, 16, 16]} />
-          <meshBasicMaterial color="#ff4444" transparent opacity={0.06} wireframe />
-        </mesh>
       ))}
     </>
   )
@@ -166,7 +150,6 @@ interface ScatterPlot3DProps {
   colors: Float32Array
   points: VizPoint[]
   clusters: ClusterInfo[]
-  gaps: GapRegion[]
   visibleDisciplines: Set<string>
   selectedPoint: VizPoint | null
   neighborPoints: VizPoint[]
@@ -212,7 +195,6 @@ export default function ScatterPlot3D({
   colors,
   points,
   clusters,
-  gaps,
   visibleDisciplines,
   selectedPoint,
   neighborPoints,
@@ -290,7 +272,6 @@ export default function ScatterPlot3D({
         />
 
         <ClusterLabels clusters={clusters} />
-        <GapMarkers gaps={gaps} />
         <NeighborLines from={selectedPoint} neighbors={neighborPoints} />
 
         {hoveredPoint && (

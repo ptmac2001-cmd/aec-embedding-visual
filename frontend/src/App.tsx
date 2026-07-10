@@ -9,6 +9,7 @@ import DisciplineFilter from './components/filters/DisciplineFilter'
 import Sidebar from './components/layout/Sidebar'
 import { useEmbeddingData } from './hooks/useEmbeddingData'
 import { useSearch } from './hooks/useSearch'
+import { neighborsOfTerm } from './lib/staticData'
 import type { VizPoint } from './types'
 
 const queryClient = new QueryClient()
@@ -64,20 +65,16 @@ function EmbeddingExplorer() {
       if (!point) return
       setSelectedPoint(point)
       setCameraTarget([point.x, point.y, point.z ?? 0])
-      // Find neighbors from loaded points by proximity in viz space
-      const distances = points
-        .filter((p) => p.id !== point.id)
-        .map((p) => ({
-          point: p,
-          dist: Math.sqrt(
-            (p.x - point.x) ** 2 + (p.y - point.y) ** 2 + ((p.z ?? 0) - (point.z ?? 0)) ** 2,
-          ),
-        }))
-        .sort((a, b) => a.dist - b.dist)
-        .slice(0, 10)
-      setNeighborPoints(distances.map((d) => d.point))
+      // True embedding-space nearest neighbors (cosine similarity), mapped
+      // back to the centered display coordinates
+      neighborsOfTerm(point.id, 10).then((scored) => {
+        const neighbors = scored
+          .map((s) => pointsById.get(s.point.id))
+          .filter((p): p is VizPoint => p !== undefined)
+        setNeighborPoints(neighbors)
+      })
     },
-    [points],
+    [pointsById],
   )
 
   const handleSearch = useCallback(
@@ -131,7 +128,7 @@ function EmbeddingExplorer() {
         <div className="text-center">
           <p className="text-lg mb-2">Could not load embedding data</p>
           <p className="text-sm text-gray-500">
-            Make sure the backend is running and the model has been trained.
+            The static data files are missing — run export_static.py to generate them.
           </p>
         </div>
       </div>
@@ -176,7 +173,6 @@ function EmbeddingExplorer() {
             colors={buffers.colors}
             points={points}
             clusters={clusters}
-            gaps={gaps}
             visibleDisciplines={visibleDisciplines}
             selectedPoint={selectedPoint}
             neighborPoints={neighborPoints}

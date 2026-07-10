@@ -2,27 +2,27 @@
 AEC Data Collection Script
 
 Collects domain terms and definitions from public sources:
-1. IFC4 schema entities and property sets
-2. OmniClass / MasterFormat / UniFormat classification tables
-3. Designing Buildings Wiki glossary
-4. ArXiv AEC paper titles and abstracts
-5. Curated AEC glossary terms
+1. IFC 4.3 schema classes with official definitions (via bSDD API)
+2. Uniclass 2015 classification tables, ~14k items with hierarchy (via bSDD API)
+3. OmniClass / MasterFormat / UniFormat classification tables (curated)
+4. Curated AEC glossary terms
 
 Outputs: data/processed/terms.jsonl
 """
 
 import json
+import re
 import sys
-import time
-import urllib.request
-import urllib.parse
-import xml.etree.ElementTree as ET
 from pathlib import Path
-
-from tqdm import tqdm
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from utils.aec_taxonomy import classify_discipline, classify_ifc_entity
+from training.bsdd import (
+    IFC_43_URI,
+    UNICLASS_URI,
+    fetch_class_definitions,
+    fetch_dictionary_classes,
+)
 
 DATA_DIR = Path(__file__).parent.parent.parent / "data"
 RAW_DIR = DATA_DIR / "raw"
@@ -32,111 +32,117 @@ PROCESSED_DIR = DATA_DIR / "processed"
 def ensure_dirs():
     for d in [RAW_DIR, PROCESSED_DIR]:
         d.mkdir(parents=True, exist_ok=True)
-    for sub in ["ifc", "masterformat", "uniformat", "omniclass", "glossaries", "arxiv"]:
+    for sub in ["ifc", "uniclass", "glossaries"]:
         (RAW_DIR / sub).mkdir(exist_ok=True)
 
 
 # ---------------------------------------------------------------------------
-# 1. IFC4 Entities (curated from the IFC4 specification)
+# 1. IFC 4.3 classes from bSDD (official buildingSMART definitions)
 # ---------------------------------------------------------------------------
 
-IFC4_ENTITIES = {
-    # Building Elements
-    "IfcWall": "A vertical construction element that bounds or subdivides spaces. Walls are usually vertical or nearly vertical, planar elements.",
-    "IfcWallStandardCase": "A wall with a single material layer of uniform thickness along the wall path.",
-    "IfcCurtainWall": "An exterior wall of a building made of glass and metal framing. It does not carry structural loads.",
-    "IfcBeam": "A horizontal or nearly horizontal structural member that carries loads primarily by bending.",
-    "IfcBeamStandardCase": "A beam with a cross-section profile that is constant along its length.",
-    "IfcColumn": "A vertical structural member that transmits loads from above to below through compression.",
-    "IfcColumnStandardCase": "A column with a cross-section profile that is constant along its length.",
-    "IfcSlab": "A horizontal structural element that provides a flat surface. A slab may be a floor slab, roof slab, or landing.",
-    "IfcSlabStandardCase": "A slab of uniform thickness with a planar upper surface.",
-    "IfcRoof": "A building element that forms the top covering of a building or portion of a building.",
-    "IfcStair": "A vertical circulation element consisting of flights and landings.",
-    "IfcStairFlight": "An inclined section of a stair connecting two landings.",
-    "IfcRamp": "An inclined surface connecting two different levels.",
-    "IfcRampFlight": "The inclined part of a ramp between two landings.",
-    "IfcDoor": "A building element used to control access between spaces.",
-    "IfcDoorStandardCase": "A door with a single panel and standard hinge operation.",
-    "IfcWindow": "A building element used to allow daylight and ventilation into a space.",
-    "IfcWindowStandardCase": "A window with standard rectangular geometry.",
-    "IfcPlate": "A planar element, often used for structural steel plate work or metal panels.",
-    "IfcMember": "A structural member such as a purlin, strut, or chord.",
-    "IfcMemberStandardCase": "A member with a constant cross-section profile.",
-    "IfcFooting": "A structural element that transfers loads to the ground. Types include strip, pad, and pile cap footings.",
-    "IfcPile": "A deep foundation element that transfers loads to deeper, more competent soil or rock.",
-    "IfcRailing": "A frame or barrier along the edge of a stair, ramp, or balcony for safety.",
-    "IfcBuildingElementProxy": "A building element that cannot be classified under a specific IFC type.",
-    "IfcCovering": "A covering applied to surfaces such as ceilings, floors, or walls for finish or protection.",
-    "IfcShadingDevice": "An element that provides shade to reduce solar heat gain.",
+# Enum-value leaf classes end in an all-caps token (e.g. IfcActionRequestEMAIL).
+ENUM_SUFFIX = re.compile(r"[A-Z0-9_]{3,}$")
 
-    # Distribution Elements (MEP)
-    "IfcDuctSegment": "A straight segment of ductwork used to convey air in HVAC systems.",
-    "IfcDuctFitting": "A fitting used to connect duct segments, such as elbows, tees, and transitions.",
-    "IfcDuctSilencer": "A device installed in ductwork to reduce noise transmission.",
-    "IfcAirTerminal": "A device for the delivery or extraction of air, such as a diffuser, grille, or register.",
-    "IfcAirTerminalBox": "A flow control device that regulates the volume of air delivered to a space.",
-    "IfcFan": "A mechanical device for moving air through ductwork.",
-    "IfcCoil": "A heat exchange device in HVAC systems, used for heating or cooling air.",
-    "IfcChiller": "A refrigeration machine that cools water or other fluid for air conditioning.",
-    "IfcBoiler": "A heating device that generates hot water or steam.",
-    "IfcHeatExchanger": "A device for transferring heat between two fluids.",
-    "IfcCoolingTower": "A heat rejection device that extracts waste heat to the atmosphere.",
-    "IfcCompressor": "A mechanical device that increases the pressure of a gas, used in refrigeration systems.",
-    "IfcCondenser": "A heat exchanger that condenses refrigerant from gas to liquid.",
-    "IfcEvaporator": "A heat exchanger that evaporates refrigerant, absorbing heat from a space or fluid.",
-    "IfcHumidifier": "A device that adds moisture to the air.",
-    "IfcPipeSegment": "A straight segment of pipe used to convey fluids.",
-    "IfcPipeFitting": "A fitting used to connect pipe segments, such as elbows, tees, and reducers.",
-    "IfcValve": "A device that regulates, directs, or controls the flow of fluid in a pipe.",
-    "IfcPump": "A device that moves fluid through a piping system.",
-    "IfcTank": "A vessel for storing fluid.",
-    "IfcSanitaryTerminal": "A plumbing fixture such as a toilet, sink, urinal, or bathtub.",
-    "IfcFireSuppressionTerminal": "A fire protection device such as a sprinkler head, fire hose, or extinguisher.",
-    "IfcFlowMeter": "A device that measures the flow rate of fluid.",
-    "IfcFilter": "A device that removes contaminants from air or fluid.",
 
-    # Electrical
-    "IfcCableSegment": "A segment of electrical cable or conductor.",
-    "IfcCableCarrierSegment": "A segment of cable tray or conduit for supporting cables.",
-    "IfcCableCarrierFitting": "A fitting for connecting cable carrier segments.",
-    "IfcCableFitting": "A fitting for connecting cable segments, such as junction boxes.",
-    "IfcElectricMotor": "A device that converts electrical energy into mechanical rotation.",
-    "IfcElectricGenerator": "A device that converts mechanical energy into electrical energy.",
-    "IfcTransformer": "A device that changes the voltage of alternating current.",
-    "IfcSwitchingDevice": "A device for making, breaking, or changing connections in an electrical circuit.",
-    "IfcProtectiveDevice": "A device that protects electrical circuits, such as circuit breakers and fuses.",
-    "IfcLightFixture": "A complete lighting unit including lamps, reflectors, and housing.",
-    "IfcLamp": "A component that produces light, such as a bulb or LED module.",
-    "IfcOutlet": "An electrical outlet or receptacle for connecting devices to power.",
-    "IfcJunctionBox": "An enclosure for electrical connections.",
+def collect_ifc_bsdd_terms() -> list:
+    """Collect all IFC 4.3 classes with full definitions from the bSDD API."""
+    classes = fetch_dictionary_classes(IFC_43_URI, RAW_DIR / "ifc" / "bsdd_classes.json")
 
-    # Spatial
-    "IfcSite": "A defined area of land on which a construction project is located.",
-    "IfcBuilding": "A structure that provides shelter and enclosure for occupants and contents.",
-    "IfcBuildingStorey": "A horizontal level within a building, defined by floor and ceiling.",
-    "IfcSpace": "A defined three-dimensional volume bounded by physical or virtual boundaries.",
-    "IfcZone": "A grouping of spaces for a particular purpose, such as a thermal zone.",
+    # Drop generic enum placeholders
+    classes = [
+        c for c in classes
+        if not c["code"].endswith(("USERDEFINED", "NOTDEFINED"))
+    ]
 
-    # Structural Analysis
-    "IfcStructuralCurveAction": "A distributed load applied along a structural curve member.",
-    "IfcStructuralCurveReaction": "A reaction force along a structural curve member.",
-    "IfcStructuralPointAction": "A concentrated load applied at a structural point.",
-    "IfcStructuralPointReaction": "A reaction force at a structural point connection.",
-    "IfcStructuralSurfaceAction": "A distributed load applied over a structural surface.",
-    "IfcStructuralCurveMember": "A structural analysis element representing a one-dimensional member (beam/column).",
-    "IfcStructuralSurfaceMember": "A structural analysis element representing a two-dimensional member (slab/wall).",
-    "IfcStructuralPointConnection": "A point where structural members connect, such as a node.",
-    "IfcStructuralCurveConnection": "A linear connection between structural surface members.",
+    definitions = fetch_class_definitions(
+        [c["uri"] for c in classes],
+        RAW_DIR / "ifc" / "bsdd_definitions.json",
+    )
 
-    # Material and Properties
-    "IfcMaterial": "A homogeneous substance used in construction, such as concrete, steel, or wood.",
-    "IfcMaterialLayer": "A single layer of material within a layered composition.",
-    "IfcMaterialLayerSet": "A set of material layers, such as a wall assembly.",
-    "IfcMaterialProfile": "A material associated with a cross-section profile for members.",
-    "IfcPropertySet": "A set of properties associated with an object.",
-    "IfcElementQuantity": "A set of measured quantities for a building element.",
+    by_code = {c["code"]: c for c in classes}
+    terms = []
+    for c in classes:
+        code, name = c["code"], c["name"]
+        parent = by_code.get(c.get("parentClassCode", ""))
+
+        # Give bare enum names ("Email") context from their parent class
+        if ENUM_SUFFIX.search(code) and parent:
+            text = f"{parent['name']}: {name}"
+        else:
+            text = name
+
+        definition = definitions.get(c["uri"]) or c.get("descriptionPart", "")
+        terms.append({
+            "id": f"ifc_{code.lower()}",
+            "text": text,
+            "description": definition,
+            "source": "ifc43",
+            "discipline": classify_ifc_entity(code, definition),
+            "category": "building_element",
+            "ifc_entity": code,
+            "parent": parent["name"] if parent else None,
+        })
+
+    print(f"  IFC 4.3 (bSDD): collected {len(terms)} terms")
+    return terms
+
+
+# ---------------------------------------------------------------------------
+# 1b. Uniclass 2015 classification tables from bSDD
+# ---------------------------------------------------------------------------
+
+UNICLASS_TABLES = {
+    "Ac": "Activities",
+    "Co": "Complexes",
+    "En": "Entities",
+    "SL": "Spaces and locations",
+    "EF": "Elements and functions",
+    "Ss": "Systems",
+    "Pr": "Products",
+    "TE": "Tools and equipment",
+    "PM": "Project management",
+    "Ro": "Roles",
+    "RK": "Risk",
+    "Ma": "Materials",
+    "PC": "Properties and characteristics",
+    "FI": "Form of information",
+    "Zz": "CAD",
 }
+
+
+def collect_uniclass_terms() -> list:
+    """Collect Uniclass 2015 items (names + hierarchy) from the bSDD API."""
+    classes = fetch_dictionary_classes(UNICLASS_URI, RAW_DIR / "uniclass" / "bsdd_classes.json")
+    by_code = {c["code"]: c for c in classes}
+
+    terms = []
+    for c in classes:
+        code, name = c["code"], c["name"]
+        table = UNICLASS_TABLES.get(code.split("_")[0], "General")
+
+        # Walk the parent chain to build a breadcrumb for context
+        chain = []
+        parent_code = c.get("parentClassCode")
+        while parent_code and parent_code in by_code:
+            chain.append(by_code[parent_code]["name"])
+            parent_code = by_code[parent_code].get("parentClassCode")
+        chain.reverse()
+
+        breadcrumb = " > ".join(chain + [name])
+        terms.append({
+            "id": f"uniclass_{code.lower()}",
+            "text": name,
+            "description": f"Uniclass {code} ({table}): {breadcrumb}",
+            "source": "uniclass2015",
+            "discipline": classify_discipline(f"{name} {' '.join(chain)} {table}"),
+            "category": table.lower().replace(" ", "_"),
+            "code": code,
+            "parent": chain[-1] if chain else None,
+        })
+
+    print(f"  Uniclass 2015 (bSDD): collected {len(terms)} terms")
+    return terms
+
 
 # Common IFC Property Sets
 IFC_PROPERTY_SETS = {
@@ -222,33 +228,10 @@ IFC_PROPERTY_SETS = {
 }
 
 
-def collect_ifc_terms() -> list[dict]:
-    """Collect terms from the IFC4 specification."""
+def collect_ifc_pset_terms() -> list[dict]:
+    """Collect terms from curated IFC property sets."""
     terms = []
 
-    # Entity terms
-    for entity, description in IFC4_ENTITIES.items():
-        discipline = classify_ifc_entity(entity, description)
-        # Create a human-readable name from the IFC entity
-        readable = entity.replace("Ifc", "").replace("StandardCase", "")
-        # Insert spaces before capitals
-        readable_spaced = ""
-        for i, c in enumerate(readable):
-            if c.isupper() and i > 0:
-                readable_spaced += " "
-            readable_spaced += c
-
-        terms.append({
-            "id": f"ifc_{entity.lower()}",
-            "text": readable_spaced,
-            "description": description,
-            "source": "ifc4",
-            "discipline": discipline,
-            "category": "building_element",
-            "ifc_entity": entity,
-        })
-
-    # Property set terms
     for pset_name, pset_data in IFC_PROPERTY_SETS.items():
         readable = pset_name.replace("Pset_", "").replace("Common", " Common Properties")
         terms.append({
@@ -276,7 +259,7 @@ def collect_ifc_terms() -> list[dict]:
                 "category": "property",
             })
 
-    print(f"  IFC: collected {len(terms)} terms")
+    print(f"  IFC property sets: collected {len(terms)} terms")
     return terms
 
 
@@ -731,125 +714,22 @@ def collect_glossary_terms() -> list[dict]:
 
 
 # ---------------------------------------------------------------------------
-# 4. ArXiv AEC Papers
-# ---------------------------------------------------------------------------
-
-ARXIV_QUERIES = [
-    "building information modeling",
-    "construction management",
-    "structural engineering design",
-    "HVAC system optimization",
-    "MEP coordination",
-    "building energy simulation",
-    "construction safety management",
-    "precast concrete design",
-    "steel connection design",
-    "building envelope performance",
-    "construction scheduling optimization",
-    "facility management BIM",
-    "clash detection building",
-    "digital twin construction",
-    "modular construction",
-    "sustainable building design",
-    "seismic design buildings",
-    "fire safety engineering",
-    "construction robotics automation",
-    "geotechnical foundation design",
-]
-
-
-def fetch_arxiv_papers(query: str, max_results: int = 50) -> list[dict]:
-    """Fetch papers from ArXiv API for a given query."""
-    base_url = "http://export.arxiv.org/api/query"
-    params = {
-        "search_query": f"all:{query}",
-        "start": 0,
-        "max_results": max_results,
-        "sortBy": "relevance",
-        "sortOrder": "descending",
-    }
-    url = f"{base_url}?{urllib.parse.urlencode(params)}"
-
-    try:
-        req = urllib.request.Request(url, headers={"User-Agent": "AEC-Embedding-Model/1.0"})
-        with urllib.request.urlopen(req, timeout=30) as response:
-            data = response.read().decode("utf-8")
-
-        root = ET.fromstring(data)
-        ns = {"atom": "http://www.w3.org/2005/Atom"}
-
-        papers = []
-        for entry in root.findall("atom:entry", ns):
-            title_el = entry.find("atom:title", ns)
-            summary_el = entry.find("atom:summary", ns)
-            id_el = entry.find("atom:id", ns)
-
-            if title_el is not None and summary_el is not None:
-                title = " ".join(title_el.text.strip().split())
-                abstract = " ".join(summary_el.text.strip().split())
-                arxiv_id = id_el.text.strip().split("/")[-1] if id_el is not None else ""
-
-                papers.append({
-                    "arxiv_id": arxiv_id,
-                    "title": title,
-                    "abstract": abstract,
-                })
-
-        return papers
-    except Exception as e:
-        print(f"    Warning: ArXiv query '{query}' failed: {e}")
-        return []
-
-
-def collect_arxiv_terms() -> list[dict]:
-    """Collect terms from ArXiv AEC papers."""
-    terms = []
-    seen_ids = set()
-
-    for query in tqdm(ARXIV_QUERIES, desc="  ArXiv queries"):
-        papers = fetch_arxiv_papers(query, max_results=50)
-
-        for paper in papers:
-            if paper["arxiv_id"] in seen_ids:
-                continue
-            seen_ids.add(paper["arxiv_id"])
-
-            discipline = classify_discipline(paper["title"] + " " + paper["abstract"])
-            terms.append({
-                "id": f"arxiv_{paper['arxiv_id'].replace('.', '_')}",
-                "text": paper["title"],
-                "description": paper["abstract"][:500],  # Truncate long abstracts
-                "source": "arxiv",
-                "discipline": discipline,
-                "category": "paper",
-            })
-
-        # Rate limiting
-        time.sleep(1)
-
-    print(f"  ArXiv: collected {len(terms)} unique papers")
-    return terms
-
-
-# ---------------------------------------------------------------------------
 # Main collection pipeline
 # ---------------------------------------------------------------------------
 
-def collect_all(skip_arxiv: bool = False) -> list[dict]:
+def collect_all() -> list[dict]:
     """Run all collection pipelines and save to terms.jsonl."""
     ensure_dirs()
 
     print("Collecting AEC training data...")
     all_terms = []
 
-    all_terms.extend(collect_ifc_terms())
-    all_terms.extend(collect_classification_terms())
+    # Curated sources first so their definitions win deduplication
     all_terms.extend(collect_glossary_terms())
-
-    if not skip_arxiv:
-        all_terms.extend(collect_arxiv_terms())
-    else:
-        print("  ArXiv: skipped")
+    all_terms.extend(collect_classification_terms())
+    all_terms.extend(collect_ifc_pset_terms())
+    all_terms.extend(collect_ifc_bsdd_terms())
+    all_terms.extend(collect_uniclass_terms())
 
     # Deduplicate by text (case-insensitive)
     seen = set()
@@ -883,8 +763,4 @@ def collect_all(skip_arxiv: bool = False) -> list[dict]:
 
 
 if __name__ == "__main__":
-    import argparse
-    parser = argparse.ArgumentParser(description="Collect AEC training data")
-    parser.add_argument("--skip-arxiv", action="store_true", help="Skip ArXiv collection (faster)")
-    args = parser.parse_args()
-    collect_all(skip_arxiv=args.skip_arxiv)
+    collect_all()

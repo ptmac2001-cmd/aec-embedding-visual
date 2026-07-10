@@ -60,18 +60,18 @@ def run_umap(embeddings: np.ndarray, n_components: int) -> np.ndarray:
     return projection
 
 
-def run_clustering(embeddings: np.ndarray) -> np.ndarray:
-    """Run HDBSCAN clustering on full-dimensional embeddings."""
+def run_clustering(projection_3d: np.ndarray) -> np.ndarray:
+    """Run HDBSCAN clustering on 3D UMAP projections for visible cluster detection."""
     from hdbscan import HDBSCAN
 
-    print("Running HDBSCAN clustering...")
+    print("Running HDBSCAN clustering on UMAP 3D projection...")
     clusterer = HDBSCAN(
-        min_cluster_size=8,
+        min_cluster_size=40,
         min_samples=5,
         metric="euclidean",
         cluster_selection_method="eom",
     )
-    labels = clusterer.fit_predict(embeddings)
+    labels = clusterer.fit_predict(projection_3d)
     n_clusters = len(set(labels)) - (1 if -1 in labels else 0)
     noise = (labels == -1).sum()
     print(f"  Found {n_clusters} clusters, {noise} noise points")
@@ -95,26 +95,25 @@ def detect_gaps(projection_2d: np.ndarray, threshold_percentile: float = 10) -> 
     grid_points = np.vstack([xx.ravel(), yy.ravel()])
     densities = kde(grid_points)
 
-    # Find low-density regions that are still within the data extent
-    threshold = np.percentile(densities, threshold_percentile)
-    low_density_mask = densities < threshold
-
-    # Also require the point to be within the convex hull (roughly)
+    # Only consider cells within the data extent (inside the radius containing
+    # 95% of points) — otherwise empty corners of the bounding box dominate
+    # the low-density percentile and no interior gap ever qualifies.
     center = projection_2d.mean(axis=0)
-    max_dist = np.max(np.linalg.norm(projection_2d - center, axis=1)) * 0.8
+    max_dist = np.percentile(np.linalg.norm(projection_2d - center, axis=1), 95)
+    within = np.linalg.norm(grid_points.T - center, axis=1) < max_dist
+
+    threshold = np.percentile(densities[within], threshold_percentile)
+    low_density_mask = within & (densities < threshold)
 
     gaps = []
-    low_density_points = grid_points[:, low_density_mask].T
-    for point in low_density_points:
-        if np.linalg.norm(point - center) < max_dist:
-            density = float(kde(point.reshape(2, 1))[0])
-            gaps.append({
-                "x": float(point[0]),
-                "y": float(point[1]),
-                "z": 0.0,
-                "radius": float(0.5 + (1 - density / threshold) * 1.5),
-                "density": density,
-            })
+    for point, density in zip(grid_points.T[low_density_mask], densities[low_density_mask]):
+        gaps.append({
+            "x": float(point[0]),
+            "y": float(point[1]),
+            "z": 0.0,
+            "radius": float(0.5 + (1 - density / threshold) * 1.5),
+            "density": float(density),
+        })
 
     # Limit to most significant gaps
     gaps.sort(key=lambda g: g["density"])
@@ -123,30 +122,34 @@ def detect_gaps(projection_2d: np.ndarray, threshold_percentile: float = 10) -> 
     return gaps
 
 
-def generate_cluster_labels(terms: list[dict], cluster_labels: np.ndarray) -> list[dict]:
+def generate_cluster_labels(
+    terms: list[dict], cluster_labels: np.ndarray, embeddings: np.ndarray
+) -> list[dict]:
     """Generate descriptive labels for each cluster."""
-    clusters: dict[int, list[dict]] = {}
+    clusters: dict[int, list[int]] = {}
     for i, label in enumerate(cluster_labels):
         if label >= 0:
-            clusters.setdefault(label, []).append(terms[i])
+            clusters.setdefault(label, []).append(i)
 
     cluster_info = []
-    for cluster_id, cluster_terms in clusters.items():
+    for cluster_id, indices in clusters.items():
+        cluster_terms = [terms[i] for i in indices]
+
         # Most common discipline
         disc_counts = Counter(t.get("discipline", "general") for t in cluster_terms)
         top_discipline = disc_counts.most_common(1)[0][0]
 
-        # Most representative terms (shortest, most common words)
-        term_texts = [t["text"] for t in cluster_terms]
-        term_texts.sort(key=len)
-        top_terms = term_texts[:5]
-
-        # Generate label from top discipline and common term
-        label = f"{top_discipline}: {top_terms[0]}" if top_terms else top_discipline
+        # Label with the most central term: highest cosine similarity to the
+        # cluster's mean embedding (embeddings are normalized)
+        cluster_embs = embeddings[indices]
+        centroid = cluster_embs.mean(axis=0)
+        centroid /= np.linalg.norm(centroid) + 1e-12
+        central_order = np.argsort(cluster_embs @ centroid)[::-1]
+        top_terms = [cluster_terms[j]["text"] for j in central_order[:5]]
 
         cluster_info.append({
             "cluster_id": int(cluster_id),
-            "label": label,
+            "label": top_terms[0],
             "size": len(cluster_terms),
             "top_terms": top_terms,
             "discipline": top_discipline,
@@ -242,8 +245,8 @@ def reduce():
     projection_3d = run_umap(embeddings, n_components=3)
 
     # Clustering
-    cluster_labels = run_clustering(embeddings)
-    cluster_info = generate_cluster_labels(terms, cluster_labels)
+    cluster_labels = run_clustering(projection_3d)
+    cluster_info = generate_cluster_labels(terms, cluster_labels, embeddings)
 
     # Gap detection
     gaps = detect_gaps(projection_2d)
