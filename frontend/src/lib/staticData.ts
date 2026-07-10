@@ -44,6 +44,12 @@ export function loadGaps(): Promise<GapRegion[]> {
   return fetchJson<GapRegion[]>(`${import.meta.env.BASE_URL}data/gaps.json`)
 }
 
+/** Ontology parent-child edges as flat [child, parent, child, parent, ...] row indices. */
+export async function loadEdges(): Promise<Uint32Array> {
+  const buf = await fetchBuffer(`${import.meta.env.BASE_URL}data/edges.bin`)
+  return new Uint32Array(buf)
+}
+
 export function getEmbeddingIndex(): Promise<EmbeddingIndex> {
   if (!indexPromise) {
     const base = import.meta.env.BASE_URL

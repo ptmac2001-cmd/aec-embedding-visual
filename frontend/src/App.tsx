@@ -1,5 +1,5 @@
 import { useState, useCallback, useMemo } from 'react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 import ScatterPlot3D from './components/viz/ScatterPlot3D'
 import ScatterPlot2D from './components/viz/ScatterPlot2D'
 import ViewToggle from './components/viz/ViewToggle'
@@ -9,7 +9,7 @@ import DisciplineFilter from './components/filters/DisciplineFilter'
 import Sidebar from './components/layout/Sidebar'
 import { useEmbeddingData } from './hooks/useEmbeddingData'
 import { useSearch } from './hooks/useSearch'
-import { neighborsOfTerm } from './lib/staticData'
+import { loadEdges, neighborsOfTerm } from './lib/staticData'
 import type { VizPoint } from './types'
 
 const queryClient = new QueryClient()
@@ -28,6 +28,7 @@ const ALL_DISCIPLINES = new Set([
 
 function EmbeddingExplorer() {
   const [is3D, setIs3D] = useState(true)
+  const [showEdges, setShowEdges] = useState(true)
   const [visibleDisciplines, setVisibleDisciplines] = useState<Set<string>>(new Set(ALL_DISCIPLINES))
   const [selectedPoint, setSelectedPoint] = useState<VizPoint | null>(null)
   const [neighborPoints, setNeighborPoints] = useState<VizPoint[]>([])
@@ -36,6 +37,13 @@ function EmbeddingExplorer() {
   const dim = is3D ? 3 : 2
   const { points, clusters, gaps, buffers, isLoading, error } = useEmbeddingData(dim as 2 | 3)
   const search = useSearch()
+
+  const edgesQuery = useQuery({
+    queryKey: ['edges'],
+    queryFn: loadEdges,
+    staleTime: Infinity,
+  })
+  const edges = edgesQuery.data ?? null
 
   const highlightedIds = useMemo(() => {
     const ids = new Set<string>()
@@ -136,43 +144,17 @@ function EmbeddingExplorer() {
   }
 
   return (
-    <div className="flex w-full h-full">
-      <Sidebar>
-        <SearchBar onSearch={handleSearch} isLoading={search.isPending} />
-        <DisciplineFilter visible={visibleDisciplines} onToggle={handleToggleDiscipline} />
-        <NeighborPanel
-          selectedPoint={selectedPoint}
-          neighbors={neighborPoints}
-          onClickNeighbor={handleClickNeighbor}
-          onClose={handleClosePanel}
-        />
-        {isLoading && <p className="text-gray-500 text-sm">Loading embeddings...</p>}
-        {points.length > 0 && (
-          <p className="text-gray-600 text-xs mt-auto">{points.length.toLocaleString()} terms</p>
-        )}
-      </Sidebar>
-
-      <main className="flex-1 relative">
-        {/* View toggle */}
-        <div className="absolute top-4 right-4 z-10">
-          <ViewToggle is3D={is3D} onToggle={() => setIs3D(!is3D)} />
-        </div>
-
-        {/* Controls help */}
-        <div className="absolute bottom-4 right-4 z-10 text-gray-500 text-xs space-y-0.5 bg-gray-900/60 backdrop-blur rounded-lg px-3 py-2">
-          <div>Scroll — zoom</div>
-          <div>Left drag — rotate</div>
-          <div>Right drag — pan</div>
-          <div>Click — show neighbors</div>
-          <div>Double-click — zoom to point</div>
-        </div>
-
+    <div className="relative w-full h-full">
+      {/* Full-bleed canvas */}
+      <main className="absolute inset-0">
         {buffers && is3D && (
           <ScatterPlot3D
             positions={buffers.positions}
             colors={buffers.colors}
             points={points}
             clusters={clusters}
+            edges={edges}
+            showEdges={showEdges}
             visibleDisciplines={visibleDisciplines}
             selectedPoint={selectedPoint}
             neighborPoints={neighborPoints}
@@ -196,7 +178,55 @@ function EmbeddingExplorer() {
             onClick={handlePointClick}
           />
         )}
+
+        {isLoading && (
+          <div className="absolute inset-0 flex items-center justify-center">
+            <div className="text-center">
+              <div className="font-display text-slate-300 text-sm tracking-[0.3em] uppercase animate-pulse">
+                Charting the constellation…
+              </div>
+            </div>
+          </div>
+        )}
       </main>
+
+      {/* Floating sidebar */}
+      <Sidebar>
+        <SearchBar onSearch={handleSearch} isLoading={search.isPending} />
+        <DisciplineFilter visible={visibleDisciplines} onToggle={handleToggleDiscipline} />
+        <NeighborPanel
+          selectedPoint={selectedPoint}
+          neighbors={neighborPoints}
+          onClickNeighbor={handleClickNeighbor}
+          onClose={handleClosePanel}
+        />
+        {points.length > 0 && (
+          <p className="text-slate-600 text-[10px] tracking-wide mt-auto">
+            {points.length.toLocaleString()} terms · {clusters.length} clusters
+            {edges ? ` · ${(edges.length / 2).toLocaleString()} ontology links` : ''}
+          </p>
+        )}
+      </Sidebar>
+
+      {/* Top-right controls */}
+      <div className="absolute top-4 right-4 z-10 flex gap-2">
+        <button
+          onClick={() => setShowEdges(!showEdges)}
+          className={`glass-chip ${showEdges ? 'glass-chip--active' : ''}`}
+        >
+          Constellations
+        </button>
+        <ViewToggle is3D={is3D} onToggle={() => setIs3D(!is3D)} />
+      </div>
+
+      {/* Controls help */}
+      <div className="absolute bottom-4 right-4 z-10 glass-panel px-3 py-2 text-slate-500 text-[11px] space-y-0.5">
+        <div>Scroll — zoom</div>
+        <div>Left drag — rotate</div>
+        <div>Right drag — pan</div>
+        <div>Click — show neighbors</div>
+        <div>Double-click — zoom to point</div>
+      </div>
     </div>
   )
 }

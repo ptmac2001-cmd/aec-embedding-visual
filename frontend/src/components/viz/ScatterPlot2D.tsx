@@ -1,8 +1,30 @@
 import { useMemo, useState, useCallback } from 'react'
 import { Canvas } from '@react-three/fiber'
 import { MapControls, Html, Text } from '@react-three/drei'
+import * as THREE from 'three'
 import type { VizPoint, ClusterInfo, GapRegion } from '../../types'
 import { getDisciplineColor } from '../../utils/colors'
+
+const BG_COLOR = '#05060e'
+
+// Soft radial glow sprite (shared look with the 3D view)
+const glowTexture = (() => {
+  const size = 128
+  const canvas = document.createElement('canvas')
+  canvas.width = size
+  canvas.height = size
+  const ctx = canvas.getContext('2d')!
+  const half = size / 2
+  const gradient = ctx.createRadialGradient(half, half, 0, half, half, half)
+  gradient.addColorStop(0, 'rgba(255,255,255,1)')
+  gradient.addColorStop(0.35, 'rgba(255,255,255,0.5)')
+  gradient.addColorStop(1, 'rgba(255,255,255,0)')
+  ctx.fillStyle = gradient
+  ctx.fillRect(0, 0, size, size)
+  const tex = new THREE.CanvasTexture(canvas)
+  tex.needsUpdate = true
+  return tex
+})()
 
 interface PointCloud2DProps {
   positions: Float32Array
@@ -24,6 +46,7 @@ function PointCloud2D({
   highlightedIds,
 }: PointCloud2DProps) {
   const [hoveredPoint, setHoveredPoint] = useState<VizPoint | null>(null)
+  const hasFocus = highlightedIds.size > 0
 
   // Flatten Z to 0 for 2D view
   const positions2D = useMemo(() => {
@@ -41,14 +64,14 @@ function PointCloud2D({
     for (let i = 0; i < points.length; i++) {
       const visible = visibleDisciplines.has(points[i].discipline)
       const highlighted = highlightedIds.has(points[i].id)
-      const alpha = visible ? 1.0 : 0.05
-      const boost = highlighted ? 1.5 : 1.0
-      c[i * 3] = colors[i * 3] * alpha * boost
-      c[i * 3 + 1] = colors[i * 3 + 1] * alpha * boost
-      c[i * 3 + 2] = colors[i * 3 + 2] * alpha * boost
+      let k = visible ? 0.75 : 0.03
+      if (hasFocus) k = highlighted ? 1.5 : k * 0.25
+      c[i * 3] = colors[i * 3] * k
+      c[i * 3 + 1] = colors[i * 3 + 1] * k
+      c[i * 3 + 2] = colors[i * 3 + 2] * k
     }
     return c
-  }, [colors, points, visibleDisciplines, highlightedIds])
+  }, [colors, points, visibleDisciplines, highlightedIds, hasFocus])
 
   const handlePointerMove = useCallback(
     (e: any) => {
@@ -71,12 +94,21 @@ function PointCloud2D({
           <bufferAttribute attach="attributes-position" args={[positions2D, 3]} />
           <bufferAttribute attach="attributes-color" args={[filteredColors, 3]} />
         </bufferGeometry>
-        <pointsMaterial size={4} vertexColors sizeAttenuation={false} transparent opacity={0.9} />
+        <pointsMaterial
+          size={5}
+          vertexColors
+          sizeAttenuation={false}
+          transparent
+          opacity={0.9}
+          depthWrite={false}
+          blending={THREE.AdditiveBlending}
+          map={glowTexture}
+        />
       </points>
 
       {hoveredPoint && (
         <Html position={[hoveredPoint.x, hoveredPoint.y, 0.5]}>
-          <div className="bg-gray-900/95 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white pointer-events-none whitespace-nowrap shadow-xl">
+          <div className="glass-tooltip">
             <div className="font-semibold">{hoveredPoint.text}</div>
             <div className="text-gray-400 text-xs mt-0.5">
               <span
@@ -115,11 +147,33 @@ export default function ScatterPlot2D({
   onHover,
   onClick,
 }: ScatterPlot2DProps) {
+  // Cluster centroids computed from the 2D projection itself (the stored
+  // centroid_x/y refer to the 3D layout, which is a different projection)
+  const labels2d = useMemo(() => {
+    const bySize = [...clusters].sort((a, b) => b.size - a.size).slice(0, 14)
+    const wanted = new Set(bySize.map((c) => c.cluster_id))
+    const sums = new Map<number, { x: number; y: number; n: number }>()
+    for (const p of points) {
+      if (!wanted.has(p.cluster)) continue
+      const s = sums.get(p.cluster) ?? { x: 0, y: 0, n: 0 }
+      s.x += p.x
+      s.y += p.y
+      s.n += 1
+      sums.set(p.cluster, s)
+    }
+    return bySize
+      .filter((c) => sums.has(c.cluster_id))
+      .map((c) => {
+        const s = sums.get(c.cluster_id)!
+        return { ...c, x: s.x / s.n, y: s.y / s.n }
+      })
+  }, [clusters, points])
+
   return (
     <Canvas
       orthographic
       camera={{ zoom: 15, position: [0, 0, 100], near: 0.1, far: 1000 }}
-      style={{ background: '#0a0a0f' }}
+      style={{ background: BG_COLOR }}
     >
       <MapControls enableRotate={false} />
 
@@ -133,25 +187,29 @@ export default function ScatterPlot2D({
         highlightedIds={highlightedIds}
       />
 
-      {/* Cluster labels */}
-      {clusters.map((c) => (
+      {/* Cluster labels at true 2D centroids */}
+      {labels2d.map((c) => (
         <Text
           key={c.cluster_id}
-          position={[c.centroid_x, c.centroid_y, 1]}
-          fontSize={0.8}
-          color="#ffffff88"
+          position={[c.x, c.y, 1]}
+          fontSize={0.6}
+          color="#dfe6ff"
+          fillOpacity={0.55}
           anchorX="center"
           anchorY="middle"
+          letterSpacing={0.12}
+          outlineWidth={0.02}
+          outlineColor={BG_COLOR}
         >
-          {c.label}
+          {c.label.toUpperCase()}
         </Text>
       ))}
 
-      {/* Gap regions */}
+      {/* Sparse regions — gaps in the model's vocabulary coverage */}
       {gaps.map((g, i) => (
         <mesh key={i} position={[g.x, g.y, -0.5]}>
-          <circleGeometry args={[g.radius, 32]} />
-          <meshBasicMaterial color="#ff4444" transparent opacity={0.06} />
+          <ringGeometry args={[g.radius * 0.85, g.radius, 48]} />
+          <meshBasicMaterial color="#ff6b81" transparent opacity={0.18} />
         </mesh>
       ))}
     </Canvas>

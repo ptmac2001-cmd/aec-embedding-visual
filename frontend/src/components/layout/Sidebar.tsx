@@ -6,10 +6,15 @@ interface SidebarProps {
 
 export default function Sidebar({ children }: SidebarProps) {
   return (
-    <aside className="w-80 bg-gray-900/60 backdrop-blur border-r border-gray-800 p-4 flex flex-col gap-4 overflow-y-auto">
-      <div className="flex items-center gap-2 mb-2">
-        <div className="w-3 h-3 bg-purple-500 rounded-full" />
-        <h1 className="text-white font-semibold text-lg">AEC Embeddings</h1>
+    <aside className="absolute top-4 left-4 bottom-4 z-10 w-76 glass-panel glass-scroll p-4 flex flex-col gap-4 overflow-y-auto pointer-events-auto">
+      <div>
+        <h1 className="font-display text-white font-semibold text-xl tracking-tight leading-none">
+          AEC&nbsp;Constellation
+        </h1>
+        <p className="text-[11px] text-slate-400 mt-1.5 leading-snug">
+          16,803 industry concepts mapped by a fine-tuned embedding model — every star a term,
+          every filament an ontology link.
+        </p>
       </div>
       {children}
     </aside>

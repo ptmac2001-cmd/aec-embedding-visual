@@ -20,26 +20,46 @@ interface DisciplineFilterProps {
 
 export default function DisciplineFilter({ visible, onToggle }: DisciplineFilterProps) {
   return (
-    <div className="space-y-1">
-      <div className="text-gray-500 text-xs uppercase tracking-wider mb-2">Disciplines</div>
-      {ALL_DISCIPLINES.map((d) => (
-        <label
-          key={d}
-          className="flex items-center gap-2 px-2 py-1 rounded hover:bg-gray-800/50 cursor-pointer transition-colors"
-        >
-          <input
-            type="checkbox"
-            checked={visible.has(d)}
-            onChange={() => onToggle(d)}
-            className="accent-purple-500"
-          />
-          <span
-            className="w-3 h-3 rounded-full flex-shrink-0"
-            style={{ backgroundColor: DISCIPLINE_COLORS[d] }}
-          />
-          <span className="text-gray-300 text-sm">{DISCIPLINE_LABELS[d]}</span>
-        </label>
-      ))}
+    <div>
+      <div className="text-slate-500 text-[10px] uppercase tracking-[0.18em] mb-2">
+        Disciplines
+      </div>
+      <div className="flex flex-wrap gap-1.5">
+        {ALL_DISCIPLINES.map((d) => {
+          const active = visible.has(d)
+          const color = DISCIPLINE_COLORS[d]
+          return (
+            <button
+              key={d}
+              onClick={() => onToggle(d)}
+              className="flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-all cursor-pointer"
+              style={
+                active
+                  ? {
+                      borderColor: `${color}66`,
+                      background: `${color}1f`,
+                      color: '#f0f3fa',
+                      boxShadow: `0 0 12px ${color}33`,
+                    }
+                  : {
+                      borderColor: 'rgba(255,255,255,0.08)',
+                      background: 'transparent',
+                      color: '#5a6478',
+                    }
+              }
+            >
+              <span
+                className="h-2 w-2 rounded-full"
+                style={{
+                  backgroundColor: active ? color : '#3a4152',
+                  boxShadow: active ? `0 0 6px ${color}` : 'none',
+                }}
+              />
+              {DISCIPLINE_LABELS[d]}
+            </button>
+          )
+        })}
+      </div>
     </div>
   )
 }

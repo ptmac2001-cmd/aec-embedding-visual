@@ -1,22 +1,29 @@
 import { useMemo, useState, useCallback, useRef, useEffect } from 'react'
-import { Canvas } from '@react-three/fiber'
-import { OrbitControls, Html, Billboard, Text } from '@react-three/drei'
+import { Canvas, useFrame } from '@react-three/fiber'
+import { OrbitControls, Html, Billboard, Text, Stars } from '@react-three/drei'
+import { EffectComposer, Bloom } from '@react-three/postprocessing'
 import type { OrbitControls as OrbitControlsType } from 'three-stdlib'
 import * as THREE from 'three'
 import type { VizPoint, ClusterInfo } from '../../types'
-import { getDisciplineColor } from '../../utils/colors'
+import { getDisciplineColor, hexToRgb } from '../../utils/colors'
 
-// Create a circular point sprite texture
-const circleTexture = (() => {
-  const size = 64
+const BG_COLOR = '#05060e'
+
+// Soft radial glow sprite — with additive blending, overlapping points stack
+// brightness so dense clusters bloom into nebula cores.
+const glowTexture = (() => {
+  const size = 128
   const canvas = document.createElement('canvas')
   canvas.width = size
   canvas.height = size
   const ctx = canvas.getContext('2d')!
-  ctx.beginPath()
-  ctx.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2)
-  ctx.fillStyle = '#ffffff'
-  ctx.fill()
+  const half = size / 2
+  const gradient = ctx.createRadialGradient(half, half, 0, half, half, half)
+  gradient.addColorStop(0, 'rgba(255,255,255,1)')
+  gradient.addColorStop(0.35, 'rgba(255,255,255,0.5)')
+  gradient.addColorStop(1, 'rgba(255,255,255,0)')
+  ctx.fillStyle = gradient
+  ctx.fillRect(0, 0, size, size)
   const tex = new THREE.CanvasTexture(canvas)
   tex.needsUpdate = true
   return tex
@@ -43,19 +50,32 @@ function PointCloud({
   onDoubleClick,
   highlightedIds,
 }: PointCloudProps) {
+  const matRef = useRef<THREE.PointsMaterial>(null)
+  const hasFocus = highlightedIds.size > 0
+
   const filteredColors = useMemo(() => {
     const c = new Float32Array(colors.length)
     for (let i = 0; i < points.length; i++) {
       const visible = visibleDisciplines.has(points[i].discipline)
       const highlighted = highlightedIds.has(points[i].id)
-      const alpha = visible ? 1.0 : 0.05
-      const boost = highlighted ? 1.5 : 1.0
-      c[i * 3] = colors[i * 3] * alpha * boost
-      c[i * 3 + 1] = colors[i * 3 + 1] * alpha * boost
-      c[i * 3 + 2] = colors[i * 3 + 2] * alpha * boost
+      // Additive blending: color intensity IS visibility
+      let k = visible ? 0.55 : 0.02
+      if (hasFocus) k = highlighted ? 1.5 : k * 0.22
+      c[i * 3] = colors[i * 3] * k
+      c[i * 3 + 1] = colors[i * 3 + 1] * k
+      c[i * 3 + 2] = colors[i * 3 + 2] * k
     }
     return c
-  }, [colors, points, visibleDisciplines, highlightedIds])
+  }, [colors, points, visibleDisciplines, highlightedIds, hasFocus])
+
+  // Fade + swell in on first load
+  useFrame(({ clock }) => {
+    if (!matRef.current) return
+    const t = Math.min(clock.elapsedTime / 1.8, 1)
+    const ease = 1 - Math.pow(1 - t, 3)
+    matRef.current.opacity = 0.95 * ease
+    matRef.current.size = 0.14 * (0.25 + 0.75 * ease)
+  })
 
   return (
     <points
@@ -74,26 +94,146 @@ function PointCloud({
         <bufferAttribute attach="attributes-color" args={[filteredColors, 3]} />
       </bufferGeometry>
       <pointsMaterial
-        size={0.08}
+        ref={matRef}
+        size={0.11}
         vertexColors
         sizeAttenuation
         transparent
-        opacity={0.9}
+        opacity={0}
         depthWrite={false}
-        map={circleTexture}
-        alphaMap={circleTexture}
-        alphaTest={0.5}
+        blending={THREE.AdditiveBlending}
+        map={glowTexture}
       />
     </points>
   )
 }
 
+/**
+ * The constellation lines: real ontology parent-child edges (Uniclass / IFC)
+ * drawn as faint luminous filaments between terms.
+ */
+function ConstellationEdges({
+  edges,
+  positions,
+  points,
+  visibleDisciplines,
+  hasFocus,
+}: {
+  edges: Uint32Array
+  positions: Float32Array
+  points: VizPoint[]
+  visibleDisciplines: Set<string>
+  hasFocus: boolean
+}) {
+  const geometry = useMemo(() => {
+    const n = edges.length / 2
+    const pos = new Float32Array(n * 6)
+    const col = new Float32Array(n * 6)
+    for (let e = 0; e < n; e++) {
+      const child = edges[e * 2]
+      const parent = edges[e * 2 + 1]
+      pos[e * 6] = positions[child * 3]
+      pos[e * 6 + 1] = positions[child * 3 + 1]
+      pos[e * 6 + 2] = positions[child * 3 + 2]
+      pos[e * 6 + 3] = positions[parent * 3]
+      pos[e * 6 + 4] = positions[parent * 3 + 1]
+      pos[e * 6 + 5] = positions[parent * 3 + 2]
+
+      const visible =
+        visibleDisciplines.has(points[child].discipline) &&
+        visibleDisciplines.has(points[parent].discipline)
+      let k = visible ? 0.065 : 0.005
+      if (hasFocus) k *= 0.3
+      const [r, g, b] = hexToRgb(getDisciplineColor(points[child].discipline))
+      // Slightly brighter at the child end for a sense of flow toward parents
+      col[e * 6] = r * k
+      col[e * 6 + 1] = g * k
+      col[e * 6 + 2] = b * k
+      col[e * 6 + 3] = r * k * 0.5
+      col[e * 6 + 4] = g * k * 0.5
+      col[e * 6 + 5] = b * k * 0.5
+    }
+    const geom = new THREE.BufferGeometry()
+    geom.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+    geom.setAttribute('color', new THREE.BufferAttribute(col, 3))
+    return geom
+  }, [edges, positions, points, visibleDisciplines, hasFocus])
+
+  return (
+    <lineSegments geometry={geometry} raycast={() => null}>
+      <lineBasicMaterial
+        vertexColors
+        transparent
+        depthWrite={false}
+        blending={THREE.AdditiveBlending}
+      />
+    </lineSegments>
+  )
+}
+
+/** Walks the selected point's ancestor chain and lights it up. */
+function LineageTrace({
+  selectedPoint,
+  points,
+  positions,
+  edges,
+}: {
+  selectedPoint: VizPoint | null
+  points: VizPoint[]
+  positions: Float32Array
+  edges: Uint32Array
+}) {
+  const geometry = useMemo(() => {
+    if (!selectedPoint) return null
+    const rowById = new Map<string, number>()
+    points.forEach((p, i) => rowById.set(p.id, i))
+    const parentOf = new Map<number, number>()
+    for (let e = 0; e < edges.length / 2; e++) {
+      parentOf.set(edges[e * 2], edges[e * 2 + 1])
+    }
+
+    let row = rowById.get(selectedPoint.id)
+    if (row === undefined) return null
+    const chain: number[] = [row]
+    while (parentOf.has(row) && chain.length < 12) {
+      row = parentOf.get(row)!
+      chain.push(row)
+    }
+    if (chain.length < 2) return null
+
+    const pos = new Float32Array((chain.length - 1) * 6)
+    for (let i = 0; i < chain.length - 1; i++) {
+      const a = chain[i]
+      const b = chain[i + 1]
+      pos[i * 6] = positions[a * 3]
+      pos[i * 6 + 1] = positions[a * 3 + 1]
+      pos[i * 6 + 2] = positions[a * 3 + 2]
+      pos[i * 6 + 3] = positions[b * 3]
+      pos[i * 6 + 4] = positions[b * 3 + 1]
+      pos[i * 6 + 5] = positions[b * 3 + 2]
+    }
+    const geom = new THREE.BufferGeometry()
+    geom.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+    return geom
+  }, [selectedPoint, points, positions, edges])
+
+  if (!geometry) return null
+  return (
+    <lineSegments geometry={geometry} raycast={() => null}>
+      <lineBasicMaterial
+        color="#7ee8ff"
+        transparent
+        opacity={0.85}
+        depthWrite={false}
+        blending={THREE.AdditiveBlending}
+      />
+    </lineSegments>
+  )
+}
+
 function ClusterLabels({ clusters }: { clusters: ClusterInfo[] }) {
-  // Only show labels for the largest clusters to avoid clutter
   const topClusters = useMemo(() => {
-    return [...clusters]
-      .sort((a, b) => b.size - a.size)
-      .slice(0, 15)
+    return [...clusters].sort((a, b) => b.size - a.size).slice(0, 18)
   }, [clusters])
 
   return (
@@ -101,15 +241,16 @@ function ClusterLabels({ clusters }: { clusters: ClusterInfo[] }) {
       {topClusters.map((c) => (
         <Billboard key={c.cluster_id} position={[c.centroid_x, c.centroid_y, c.centroid_z ?? 0]}>
           <Text
-            fontSize={0.15}
-            color="#ffffff"
+            fontSize={0.13}
+            color="#dfe6ff"
             anchorX="center"
             anchorY="middle"
-            outlineWidth={0.01}
-            outlineColor="#000000"
-            fillOpacity={0.6}
+            letterSpacing={0.12}
+            outlineWidth={0.008}
+            outlineColor={BG_COLOR}
+            fillOpacity={0.55}
           >
-            {c.label}
+            {c.label.toUpperCase()}
           </Text>
         </Billboard>
       ))}
@@ -120,29 +261,123 @@ function ClusterLabels({ clusters }: { clusters: ClusterInfo[] }) {
 function NeighborLines({ from, neighbors }: { from: VizPoint | null; neighbors: VizPoint[] }) {
   const geometry = useMemo(() => {
     if (!from || neighbors.length === 0) return null
-    const pts: THREE.Vector3[] = []
-    for (const n of neighbors) {
-      pts.push(new THREE.Vector3(from.x, from.y, from.z ?? 0))
-      pts.push(new THREE.Vector3(n.x, n.y, n.z ?? 0))
+    const pos = new Float32Array(neighbors.length * 6)
+    const col = new Float32Array(neighbors.length * 6)
+    for (let i = 0; i < neighbors.length; i++) {
+      const n = neighbors[i]
+      pos[i * 6] = from.x
+      pos[i * 6 + 1] = from.y
+      pos[i * 6 + 2] = from.z ?? 0
+      pos[i * 6 + 3] = n.x
+      pos[i * 6 + 4] = n.y
+      pos[i * 6 + 5] = n.z ?? 0
+      // White-hot at the selection, neighbor's color at the far end
+      col[i * 6] = 1
+      col[i * 6 + 1] = 1
+      col[i * 6 + 2] = 1
+      const [r, g, b] = hexToRgb(getDisciplineColor(n.discipline))
+      col[i * 6 + 3] = r
+      col[i * 6 + 4] = g
+      col[i * 6 + 5] = b
     }
-    return new THREE.BufferGeometry().setFromPoints(pts)
+    const geom = new THREE.BufferGeometry()
+    geom.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+    geom.setAttribute('color', new THREE.BufferAttribute(col, 3))
+    return geom
   }, [from, neighbors])
 
   if (!geometry) return null
 
   return (
-    <>
-      <lineSegments geometry={geometry}>
-        <lineBasicMaterial color="#a78bfa" transparent opacity={0.4} />
-      </lineSegments>
-      {from && (
-        <mesh position={[from.x, from.y, from.z ?? 0]}>
-          <sphereGeometry args={[0.06, 16, 16]} />
-          <meshBasicMaterial color="#ffffff" transparent opacity={0.9} />
-        </mesh>
-      )}
-    </>
+    <lineSegments geometry={geometry} raycast={() => null}>
+      <lineBasicMaterial
+        vertexColors
+        transparent
+        opacity={0.55}
+        depthWrite={false}
+        blending={THREE.AdditiveBlending}
+      />
+    </lineSegments>
   )
+}
+
+/** Pulsing halo around the selected point. */
+function SelectionPulse({ point }: { point: VizPoint | null }) {
+  const ringRef = useRef<THREE.Mesh>(null)
+  useFrame(({ clock }) => {
+    if (!ringRef.current) return
+    const t = clock.elapsedTime
+    const s = 1 + 0.3 * Math.sin(t * 2.4)
+    ringRef.current.scale.setScalar(s)
+    const mat = ringRef.current.material as THREE.MeshBasicMaterial
+    mat.opacity = 0.55 + 0.3 * Math.sin(t * 2.4 + 1.2)
+  })
+
+  if (!point) return null
+  return (
+    <Billboard position={[point.x, point.y, point.z ?? 0]}>
+      <mesh ref={ringRef} raycast={() => null}>
+        <ringGeometry args={[0.13, 0.16, 48]} />
+        <meshBasicMaterial
+          color="#ffffff"
+          transparent
+          opacity={0.7}
+          depthWrite={false}
+          blending={THREE.AdditiveBlending}
+          side={THREE.DoubleSide}
+        />
+      </mesh>
+    </Billboard>
+  )
+}
+
+/** Eased camera flight: smoothly moves the orbit target (and camera) to a destination. */
+function CameraRig({
+  controlsRef,
+  target,
+}: {
+  controlsRef: React.RefObject<OrbitControlsType | null>
+  target: [number, number, number] | null
+}) {
+  const desired = useRef<THREE.Vector3 | null>(null)
+  const lastKey = useRef<string | null>(null)
+
+  useEffect(() => {
+    if (!target) {
+      desired.current = null
+      lastKey.current = null
+      return
+    }
+    const key = target.join(',')
+    if (key !== lastKey.current) {
+      lastKey.current = key
+      desired.current = new THREE.Vector3(target[0], target[1], target[2])
+    }
+  }, [target])
+
+  useFrame((_, delta) => {
+    const controls = controlsRef.current
+    const dest = desired.current
+    if (!controls || !dest) return
+
+    const cam = controls.object
+    // Exponential ease toward the destination
+    const alpha = 1 - Math.pow(0.002, delta)
+    controls.target.lerp(dest, alpha)
+
+    // Glide the camera to a comfortable viewing distance along its current direction
+    const dir = new THREE.Vector3().subVectors(cam.position, controls.target)
+    const dist = dir.length()
+    dir.normalize()
+    const targetPos = new THREE.Vector3()
+      .copy(dest)
+      .addScaledVector(dir, THREE.MathUtils.clamp(dist, 4, 8))
+    cam.position.lerp(targetPos, alpha * 0.9)
+
+    if (controls.target.distanceTo(dest) < 0.02) desired.current = null
+    controls.update()
+  })
+  return null
 }
 
 interface ScatterPlot3DProps {
@@ -150,6 +385,8 @@ interface ScatterPlot3DProps {
   colors: Float32Array
   points: VizPoint[]
   clusters: ClusterInfo[]
+  edges: Uint32Array | null
+  showEdges: boolean
   visibleDisciplines: Set<string>
   selectedPoint: VizPoint | null
   neighborPoints: VizPoint[]
@@ -159,42 +396,13 @@ interface ScatterPlot3DProps {
   onClick: (point: VizPoint | null) => void
 }
 
-// Moves the camera and orbit target to a selected point
-function CameraTargetUpdater({
-  controlsRef,
-  target,
-}: {
-  controlsRef: React.RefObject<OrbitControlsType | null>
-  target: [number, number, number] | null
-}) {
-  const prevTarget = useRef<string | null>(null)
-  useEffect(() => {
-    if (!target || !controlsRef.current) return
-    // Only move camera if target actually changed
-    const key = target.join(',')
-    if (key === prevTarget.current) return
-    prevTarget.current = key
-
-    const controls = controlsRef.current
-    const cam = controls.object
-    // Move orbit target to the point
-    controls.target.set(target[0], target[1], target[2])
-    // Position camera offset from target, preserving view direction
-    const offset = new THREE.Vector3()
-      .subVectors(cam.position, controls.target)
-      .normalize()
-      .multiplyScalar(8)
-    cam.position.set(target[0] + offset.x, target[1] + offset.y, target[2] + offset.z)
-    controls.update()
-  }, [target, controlsRef])
-  return null
-}
-
 export default function ScatterPlot3D({
   positions,
   colors,
   points,
   clusters,
+  edges,
+  showEdges,
   visibleDisciplines,
   selectedPoint,
   neighborPoints,
@@ -204,6 +412,8 @@ export default function ScatterPlot3D({
   onClick,
 }: ScatterPlot3DProps) {
   const [hoveredPoint, setHoveredPoint] = useState<VizPoint | null>(null)
+  const [idle, setIdle] = useState(true)
+  const idleTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const controlsRef = useRef<OrbitControlsType>(null)
 
   const handleHover = useCallback(
@@ -214,6 +424,17 @@ export default function ScatterPlot3D({
     [onHover],
   )
 
+  // Pause the galaxy drift while the user interacts; resume after 10s of quiet
+  const handleInteractionStart = useCallback(() => {
+    setIdle(false)
+    if (idleTimer.current) clearTimeout(idleTimer.current)
+    idleTimer.current = setTimeout(() => setIdle(true), 10000)
+  }, [])
+
+  useEffect(() => () => {
+    if (idleTimer.current) clearTimeout(idleTimer.current)
+  }, [])
+
   const handleResetView = useCallback(() => {
     if (!controlsRef.current) return
     const controls = controlsRef.current
@@ -222,19 +443,26 @@ export default function ScatterPlot3D({
     controls.update()
   }, [])
 
+  const drifting = idle && !selectedPoint
+
   return (
     <div className="w-full h-full relative">
       <button
         onClick={handleResetView}
-        className="absolute top-4 left-4 z-10 bg-gray-800/80 hover:bg-gray-700 text-gray-300 text-xs px-3 py-1.5 rounded-lg border border-gray-600 backdrop-blur cursor-pointer"
+        className="absolute top-4 left-[21rem] z-10 glass-chip"
       >
         Reset View
       </button>
       <Canvas
         camera={{ position: [20, 15, 10], fov: 50, near: 0.01, far: 500 }}
-        style={{ background: '#0a0a0f', width: '100%', height: '100%' }}
+        style={{ background: BG_COLOR, width: '100%', height: '100%' }}
         raycaster={{ params: { Points: { threshold: 0.05 } } } as any}
+        gl={{ antialias: false }}
+        dpr={[1, 2]}
       >
+        <fog attach="fog" args={[BG_COLOR, 20, 75]} />
+        <Stars radius={90} depth={40} count={1200} factor={2.2} saturation={0} fade speed={0} />
+
         <OrbitControls
           ref={controlsRef}
           enableDamping
@@ -245,9 +473,22 @@ export default function ScatterPlot3D({
           minDistance={0.5}
           maxDistance={150}
           screenSpacePanning
+          autoRotate={drifting}
+          autoRotateSpeed={0.35}
+          onStart={handleInteractionStart}
         />
 
-        <CameraTargetUpdater controlsRef={controlsRef} target={cameraTarget} />
+        <CameraRig controlsRef={controlsRef} target={cameraTarget} />
+
+        {edges && showEdges && (
+          <ConstellationEdges
+            edges={edges}
+            positions={positions}
+            points={points}
+            visibleDisciplines={visibleDisciplines}
+            hasFocus={highlightedIds.size > 0}
+          />
+        )}
 
         <PointCloud
           positions={positions}
@@ -271,12 +512,31 @@ export default function ScatterPlot3D({
           highlightedIds={highlightedIds}
         />
 
+        {edges && (
+          <LineageTrace
+            selectedPoint={selectedPoint}
+            points={points}
+            positions={positions}
+            edges={edges}
+          />
+        )}
         <ClusterLabels clusters={clusters} />
         <NeighborLines from={selectedPoint} neighbors={neighborPoints} />
+        <SelectionPulse point={selectedPoint} />
+
+        <EffectComposer>
+          <Bloom
+            intensity={0.75}
+            luminanceThreshold={0.28}
+            luminanceSmoothing={0.55}
+            mipmapBlur
+            radius={0.65}
+          />
+        </EffectComposer>
 
         {hoveredPoint && (
           <Html position={[hoveredPoint.x, hoveredPoint.y, (hoveredPoint.z ?? 0) + 0.3]}>
-            <div className="bg-gray-900/95 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white pointer-events-none whitespace-nowrap shadow-xl">
+            <div className="glass-tooltip">
               <div className="font-semibold">{hoveredPoint.text}</div>
               <div className="text-gray-400 text-xs mt-0.5">
                 <span

@@ -1,15 +1,17 @@
 import type { Discipline } from '../types'
 
+// Saturated neon-on-void palette — designed for additive blending + bloom,
+// where dense clusters stack brightness into glowing nebula cores.
 export const DISCIPLINE_COLORS: Record<Discipline, string> = {
-  structural: '#E63946',
-  architectural: '#457B9D',
-  mep_mechanical: '#F4A261',
-  mep_electrical: '#E9C46A',
-  mep_plumbing: '#2A9D8F',
-  civil: '#6B4226',
-  construction_mgmt: '#8338EC',
-  bim_digital: '#FF006E',
-  general: '#AAAAAA',
+  structural: '#ff4d5e',
+  architectural: '#4dc3ff',
+  mep_mechanical: '#ff9f43',
+  mep_electrical: '#ffe066',
+  mep_plumbing: '#2ee6a8',
+  civil: '#c98f5e',
+  construction_mgmt: '#9d6bff',
+  bim_digital: '#ff5ad1',
+  general: '#8fa3bf',
   query: '#FFFFFF',
 }
 

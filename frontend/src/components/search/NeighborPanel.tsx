@@ -16,52 +16,63 @@ export default function NeighborPanel({
 }: NeighborPanelProps) {
   if (!selectedPoint) return null
 
+  const color = getDisciplineColor(selectedPoint.discipline)
+
   return (
-    <div className="bg-gray-900/95 backdrop-blur border border-gray-700 rounded-xl p-4 w-72 max-h-[60vh] overflow-y-auto shadow-2xl">
+    <div className="border-t border-white/8 pt-3">
       <div className="flex items-start justify-between mb-3">
         <div>
-          <h3 className="text-white font-semibold text-base">{selectedPoint.text}</h3>
+          <h3
+            className="font-display text-white font-medium text-[15px] leading-snug"
+            style={{ textShadow: `0 0 18px ${color}88` }}
+          >
+            {selectedPoint.text}
+          </h3>
           <div className="flex items-center gap-1.5 mt-1">
             <span
-              className="w-2.5 h-2.5 rounded-full inline-block"
-              style={{ backgroundColor: getDisciplineColor(selectedPoint.discipline) }}
+              className="w-2 h-2 rounded-full inline-block"
+              style={{ backgroundColor: color, boxShadow: `0 0 6px ${color}` }}
             />
-            <span className="text-gray-400 text-xs">{selectedPoint.discipline}</span>
-            <span className="text-gray-600 text-xs">|</span>
-            <span className="text-gray-400 text-xs">{selectedPoint.source}</span>
+            <span className="text-slate-400 text-[11px]">{selectedPoint.discipline}</span>
+            <span className="text-slate-600 text-[11px]">·</span>
+            <span className="text-slate-400 text-[11px]">{selectedPoint.source}</span>
           </div>
         </div>
         <button
           onClick={onClose}
-          className="text-gray-500 hover:text-white text-lg leading-none cursor-pointer"
+          className="text-slate-500 hover:text-white text-base leading-none cursor-pointer transition-colors"
+          aria-label="Close"
         >
-          x
+          ✕
         </button>
       </div>
 
       {neighbors.length > 0 && (
         <>
-          <div className="text-gray-500 text-xs uppercase tracking-wider mb-2">
+          <div className="text-slate-500 text-[10px] uppercase tracking-[0.18em] mb-1.5">
             Nearest Neighbors
           </div>
-          <div className="space-y-1">
-            {neighbors.map((n) => (
-              <button
-                key={n.id}
-                onClick={() => onClickNeighbor(n)}
-                className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-gray-800/80 transition-colors group cursor-pointer"
-              >
-                <div className="flex items-center gap-2">
-                  <span
-                    className="w-2 h-2 rounded-full flex-shrink-0"
-                    style={{ backgroundColor: getDisciplineColor(n.discipline) }}
-                  />
-                  <span className="text-gray-300 text-sm group-hover:text-white truncate">
-                    {n.text}
-                  </span>
-                </div>
-              </button>
-            ))}
+          <div className="space-y-0.5">
+            {neighbors.map((n) => {
+              const nc = getDisciplineColor(n.discipline)
+              return (
+                <button
+                  key={n.id}
+                  onClick={() => onClickNeighbor(n)}
+                  className="w-full text-left px-2 py-1.5 rounded-lg hover:bg-white/6 transition-colors group cursor-pointer"
+                >
+                  <div className="flex items-center gap-2">
+                    <span
+                      className="w-1.5 h-1.5 rounded-full flex-shrink-0"
+                      style={{ backgroundColor: nc, boxShadow: `0 0 5px ${nc}` }}
+                    />
+                    <span className="text-slate-300 text-[13px] group-hover:text-white truncate">
+                      {n.text}
+                    </span>
+                  </div>
+                </button>
+              )
+            })}
           </div>
         </>
       )}
