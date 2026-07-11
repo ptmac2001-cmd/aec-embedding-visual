@@ -29,6 +29,7 @@ const ALL_DISCIPLINES = new Set([
 function EmbeddingExplorer() {
   const [is3D, setIs3D] = useState(true)
   const [showEdges, setShowEdges] = useState(true)
+  const [driftEnabled, setDriftEnabled] = useState(true)
   const [visibleDisciplines, setVisibleDisciplines] = useState<Set<string>>(new Set(ALL_DISCIPLINES))
   const [selectedPoint, setSelectedPoint] = useState<VizPoint | null>(null)
   const [neighborPoints, setNeighborPoints] = useState<VizPoint[]>([])
@@ -66,6 +67,14 @@ function EmbeddingExplorer() {
       else next.add(discipline)
       return next
     })
+  }, [])
+
+  const handleSelectAllDisciplines = useCallback(() => {
+    setVisibleDisciplines(new Set(ALL_DISCIPLINES))
+  }, [])
+
+  const handleClearDisciplines = useCallback(() => {
+    setVisibleDisciplines(new Set())
   }, [])
 
   const handlePointClick = useCallback(
@@ -155,6 +164,7 @@ function EmbeddingExplorer() {
             clusters={clusters}
             edges={edges}
             showEdges={showEdges}
+            driftEnabled={driftEnabled}
             visibleDisciplines={visibleDisciplines}
             selectedPoint={selectedPoint}
             neighborPoints={neighborPoints}
@@ -193,7 +203,12 @@ function EmbeddingExplorer() {
       {/* Floating sidebar */}
       <Sidebar>
         <SearchBar onSearch={handleSearch} isLoading={search.isPending} />
-        <DisciplineFilter visible={visibleDisciplines} onToggle={handleToggleDiscipline} />
+        <DisciplineFilter
+          visible={visibleDisciplines}
+          onToggle={handleToggleDiscipline}
+          onSelectAll={handleSelectAllDisciplines}
+          onClear={handleClearDisciplines}
+        />
         <NeighborPanel
           selectedPoint={selectedPoint}
           neighbors={neighborPoints}
@@ -210,6 +225,15 @@ function EmbeddingExplorer() {
 
       {/* Top-right controls */}
       <div className="absolute top-4 right-4 z-10 flex gap-2">
+        {is3D && (
+          <button
+            onClick={() => setDriftEnabled(!driftEnabled)}
+            className={`glass-chip ${driftEnabled ? 'glass-chip--active' : ''}`}
+            title="Slow galaxy rotation while idle"
+          >
+            Drift
+          </button>
+        )}
         <button
           onClick={() => setShowEdges(!showEdges)}
           className={`glass-chip ${showEdges ? 'glass-chip--active' : ''}`}

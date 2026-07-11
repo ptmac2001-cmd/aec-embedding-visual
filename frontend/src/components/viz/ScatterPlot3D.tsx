@@ -6,28 +6,9 @@ import type { OrbitControls as OrbitControlsType } from 'three-stdlib'
 import * as THREE from 'three'
 import type { VizPoint, ClusterInfo } from '../../types'
 import { getDisciplineColor, hexToRgb } from '../../utils/colors'
+import { glowTexture } from '../../lib/glowTexture'
 
 const BG_COLOR = '#05060e'
-
-// Soft radial glow sprite — with additive blending, overlapping points stack
-// brightness so dense clusters bloom into nebula cores.
-const glowTexture = (() => {
-  const size = 128
-  const canvas = document.createElement('canvas')
-  canvas.width = size
-  canvas.height = size
-  const ctx = canvas.getContext('2d')!
-  const half = size / 2
-  const gradient = ctx.createRadialGradient(half, half, 0, half, half, half)
-  gradient.addColorStop(0, 'rgba(255,255,255,1)')
-  gradient.addColorStop(0.35, 'rgba(255,255,255,0.5)')
-  gradient.addColorStop(1, 'rgba(255,255,255,0)')
-  ctx.fillStyle = gradient
-  ctx.fillRect(0, 0, size, size)
-  const tex = new THREE.CanvasTexture(canvas)
-  tex.needsUpdate = true
-  return tex
-})()
 
 interface PointCloudProps {
   positions: Float32Array
@@ -387,6 +368,7 @@ interface ScatterPlot3DProps {
   clusters: ClusterInfo[]
   edges: Uint32Array | null
   showEdges: boolean
+  driftEnabled: boolean
   visibleDisciplines: Set<string>
   selectedPoint: VizPoint | null
   neighborPoints: VizPoint[]
@@ -403,6 +385,7 @@ export default function ScatterPlot3D({
   clusters,
   edges,
   showEdges,
+  driftEnabled,
   visibleDisciplines,
   selectedPoint,
   neighborPoints,
@@ -443,13 +426,13 @@ export default function ScatterPlot3D({
     controls.update()
   }, [])
 
-  const drifting = idle && !selectedPoint
+  const drifting = driftEnabled && idle && !selectedPoint
 
   return (
     <div className="w-full h-full relative">
       <button
         onClick={handleResetView}
-        className="absolute top-4 left-[21rem] z-10 glass-chip"
+        className="absolute top-14 right-4 z-10 glass-chip"
       >
         Reset View
       </button>

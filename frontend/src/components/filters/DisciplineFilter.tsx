@@ -16,13 +16,34 @@ const ALL_DISCIPLINES: Discipline[] = [
 interface DisciplineFilterProps {
   visible: Set<string>
   onToggle: (discipline: string) => void
+  onSelectAll: () => void
+  onClear: () => void
 }
 
-export default function DisciplineFilter({ visible, onToggle }: DisciplineFilterProps) {
+export default function DisciplineFilter({
+  visible,
+  onToggle,
+  onSelectAll,
+  onClear,
+}: DisciplineFilterProps) {
   return (
     <div>
-      <div className="text-slate-500 text-[10px] uppercase tracking-[0.18em] mb-2">
-        Disciplines
+      <div className="flex items-center justify-between mb-2">
+        <div className="text-slate-500 text-[10px] uppercase tracking-[0.18em]">Disciplines</div>
+        <div className="flex gap-1">
+          <button
+            onClick={onSelectAll}
+            className="text-[10px] uppercase tracking-wider text-slate-500 hover:text-white px-1.5 py-0.5 rounded border border-white/8 hover:border-white/20 transition-colors cursor-pointer"
+          >
+            All
+          </button>
+          <button
+            onClick={onClear}
+            className="text-[10px] uppercase tracking-wider text-slate-500 hover:text-white px-1.5 py-0.5 rounded border border-white/8 hover:border-white/20 transition-colors cursor-pointer"
+          >
+            None
+          </button>
+        </div>
       </div>
       <div className="flex flex-wrap gap-1.5">
         {ALL_DISCIPLINES.map((d) => {

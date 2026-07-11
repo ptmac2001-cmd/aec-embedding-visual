@@ -115,11 +115,21 @@ def detect_gaps(projection_2d: np.ndarray, threshold_percentile: float = 10) -> 
             "density": float(density),
         })
 
-    # Limit to most significant gaps
+    # Keep the most significant gaps, spaced apart so adjacent low-density
+    # grid cells don't stack into overlapping-ring artifacts
     gaps.sort(key=lambda g: g["density"])
-    gaps = gaps[:30]
-    print(f"  Identified {len(gaps)} gap regions")
-    return gaps
+    spaced: list[dict] = []
+    for g in gaps:
+        if all(
+            (g["x"] - s["x"]) ** 2 + (g["y"] - s["y"]) ** 2
+            > (g["radius"] + s["radius"]) ** 2
+            for s in spaced
+        ):
+            spaced.append(g)
+        if len(spaced) >= 12:
+            break
+    print(f"  Identified {len(spaced)} gap regions")
+    return spaced
 
 
 def generate_cluster_labels(
