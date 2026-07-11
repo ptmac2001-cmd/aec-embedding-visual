@@ -7,6 +7,7 @@ import * as THREE from 'three'
 import type { VizPoint, ClusterInfo } from '../../types'
 import { getDisciplineColor, hexToRgb } from '../../utils/colors'
 import { glowTexture } from '../../lib/glowTexture'
+import labelFontUrl from '@fontsource/space-mono/files/space-mono-latin-400-normal.woff?url'
 
 const BG_COLOR = '#05060e'
 
@@ -222,11 +223,12 @@ function ClusterLabels({ clusters }: { clusters: ClusterInfo[] }) {
       {topClusters.map((c) => (
         <Billboard key={c.cluster_id} position={[c.centroid_x, c.centroid_y, c.centroid_z ?? 0]}>
           <Text
-            fontSize={0.13}
+            font={labelFontUrl}
+            fontSize={0.12}
             color="#dfe6ff"
             anchorX="center"
             anchorY="middle"
-            letterSpacing={0.12}
+            letterSpacing={0.06}
             outlineWidth={0.008}
             outlineColor={BG_COLOR}
             fillOpacity={0.55}

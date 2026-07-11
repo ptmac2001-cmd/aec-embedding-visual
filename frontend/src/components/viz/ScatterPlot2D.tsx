@@ -5,6 +5,7 @@ import * as THREE from 'three'
 import type { VizPoint, ClusterInfo, GapRegion } from '../../types'
 import { getDisciplineColor } from '../../utils/colors'
 import { glowTexture } from '../../lib/glowTexture'
+import labelFontUrl from '@fontsource/space-mono/files/space-mono-latin-400-normal.woff?url'
 
 const BG_COLOR = '#05060e'
 
@@ -173,13 +174,14 @@ export default function ScatterPlot2D({
       {labels2d.map((c) => (
         <Text
           key={c.cluster_id}
+          font={labelFontUrl}
           position={[c.x, c.y, 1]}
-          fontSize={0.6}
+          fontSize={0.55}
           color="#dfe6ff"
           fillOpacity={0.55}
           anchorX="center"
           anchorY="middle"
-          letterSpacing={0.12}
+          letterSpacing={0.06}
           outlineWidth={0.02}
           outlineColor={BG_COLOR}
         >
