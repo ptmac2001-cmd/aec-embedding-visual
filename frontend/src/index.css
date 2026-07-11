@@ -1,6 +1,7 @@
 @import 'tailwindcss';
 @import '@fontsource-variable/inter';
 @import '@fontsource-variable/space-grotesk';
+@import '@fontsource/space-mono';
 
 :root {
   --bg-void: #05060e;
@@ -72,6 +73,24 @@ body {
   pointer-events: none;
   white-space: nowrap;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+
+/* Screen-space cluster labels — constant size, star-chart readout style */
+.cluster-label {
+  font-family: 'Space Mono', monospace;
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(226, 233, 255, 0.92);
+  text-shadow:
+    0 0 2px rgba(5, 6, 14, 1),
+    0 0 6px rgba(5, 6, 14, 0.95),
+    0 1px 10px rgba(5, 6, 14, 0.8);
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
+  transition: opacity 0.3s ease;
 }
 
 /* Slim scrollbars inside glass panels */

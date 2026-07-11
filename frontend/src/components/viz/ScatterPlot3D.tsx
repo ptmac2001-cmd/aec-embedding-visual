@@ -1,13 +1,12 @@
 import { useMemo, useState, useCallback, useRef, useEffect } from 'react'
 import { Canvas, useFrame } from '@react-three/fiber'
-import { OrbitControls, Html, Billboard, Text, Stars } from '@react-three/drei'
+import { OrbitControls, Html, Billboard, Stars } from '@react-three/drei'
 import { EffectComposer, Bloom } from '@react-three/postprocessing'
 import type { OrbitControls as OrbitControlsType } from 'three-stdlib'
 import * as THREE from 'three'
 import type { VizPoint, ClusterInfo } from '../../types'
 import { getDisciplineColor, hexToRgb } from '../../utils/colors'
 import { glowTexture } from '../../lib/glowTexture'
-import labelFontUrl from '@fontsource/space-mono/files/space-mono-latin-400-normal.woff?url'
 
 const BG_COLOR = '#05060e'
 
@@ -56,7 +55,7 @@ function PointCloud({
     const t = Math.min(clock.elapsedTime / 1.8, 1)
     const ease = 1 - Math.pow(1 - t, 3)
     matRef.current.opacity = 0.95 * ease
-    matRef.current.size = 0.14 * (0.25 + 0.75 * ease)
+    matRef.current.size = 0.095 * (0.25 + 0.75 * ease)
   })
 
   return (
@@ -213,29 +212,76 @@ function LineageTrace({
   )
 }
 
+/**
+ * Screen-space cluster labels: constant pixel size like a map app, fading by
+ * camera distance, with collision decluttering — when two labels overlap on
+ * screen, the larger cluster wins and the other fades out.
+ */
 function ClusterLabels({ clusters }: { clusters: ClusterInfo[] }) {
   const topClusters = useMemo(() => {
-    return [...clusters].sort((a, b) => b.size - a.size).slice(0, 18)
+    return [...clusters].sort((a, b) => b.size - a.size).slice(0, 20)
   }, [clusters])
+
+  const refs = useRef<(HTMLDivElement | null)[]>([])
+  const worldPositions = useMemo(
+    () =>
+      topClusters.map(
+        (c) => new THREE.Vector3(c.centroid_x, c.centroid_y, c.centroid_z ?? 0),
+      ),
+    [topClusters],
+  )
+
+  const projected = useMemo(() => new THREE.Vector3(), [])
+
+  useFrame(({ camera, size }) => {
+    // Iteration order is priority order (largest clusters first)
+    const placed: { x: number; y: number }[] = []
+    for (let i = 0; i < topClusters.length; i++) {
+      const el = refs.current[i]
+      if (!el) continue
+
+      const d = camera.position.distanceTo(worldPositions[i])
+      let opacity = 1
+      if (d < 4) opacity = Math.max(0, (d - 1.8) / 2.2)
+      else if (d > 26) opacity = Math.max(0, 1 - (d - 26) / 16)
+
+      projected.copy(worldPositions[i]).project(camera)
+      if (projected.z > 1) opacity = 0 // behind the camera
+
+      const x = (projected.x * 0.5 + 0.5) * size.width
+      const y = (-projected.y * 0.5 + 0.5) * size.height
+      if (opacity > 0) {
+        for (const p of placed) {
+          if (Math.abs(p.x - x) < 120 && Math.abs(p.y - y) < 24) {
+            opacity = 0
+            break
+          }
+        }
+      }
+      if (opacity > 0.05) placed.push({ x, y })
+      el.style.opacity = String(0.9 * opacity)
+    }
+  })
 
   return (
     <>
-      {topClusters.map((c) => (
-        <Billboard key={c.cluster_id} position={[c.centroid_x, c.centroid_y, c.centroid_z ?? 0]}>
-          <Text
-            font={labelFontUrl}
-            fontSize={0.12}
-            color="#dfe6ff"
-            anchorX="center"
-            anchorY="middle"
-            letterSpacing={0.06}
-            outlineWidth={0.008}
-            outlineColor={BG_COLOR}
-            fillOpacity={0.55}
+      {topClusters.map((c, i) => (
+        <Html
+          key={c.cluster_id}
+          position={worldPositions[i]}
+          center
+          zIndexRange={[5, 0]}
+          style={{ pointerEvents: 'none' }}
+        >
+          <div
+            ref={(el) => {
+              refs.current[i] = el
+            }}
+            className="cluster-label"
           >
-            {c.label.toUpperCase()}
-          </Text>
-        </Billboard>
+            {c.label}
+          </div>
+        </Html>
       ))}
     </>
   )
@@ -511,11 +557,11 @@ export default function ScatterPlot3D({
 
         <EffectComposer>
           <Bloom
-            intensity={0.75}
-            luminanceThreshold={0.28}
-            luminanceSmoothing={0.55}
+            intensity={0.3}
+            luminanceThreshold={0.55}
+            luminanceSmoothing={0.25}
             mipmapBlur
-            radius={0.65}
+            radius={0.45}
           />
         </EffectComposer>
 

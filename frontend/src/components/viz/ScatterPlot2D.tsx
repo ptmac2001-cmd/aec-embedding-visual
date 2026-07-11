@@ -1,11 +1,10 @@
 import { useMemo, useState, useCallback } from 'react'
 import { Canvas } from '@react-three/fiber'
-import { MapControls, Html, Text } from '@react-three/drei'
+import { MapControls, Html } from '@react-three/drei'
 import * as THREE from 'three'
 import type { VizPoint, ClusterInfo, GapRegion } from '../../types'
 import { getDisciplineColor } from '../../utils/colors'
 import { glowTexture } from '../../lib/glowTexture'
-import labelFontUrl from '@fontsource/space-mono/files/space-mono-latin-400-normal.woff?url'
 
 const BG_COLOR = '#05060e'
 
@@ -170,23 +169,17 @@ export default function ScatterPlot2D({
         highlightedIds={highlightedIds}
       />
 
-      {/* Cluster labels at true 2D centroids */}
+      {/* Cluster labels at true 2D centroids — constant screen size */}
       {labels2d.map((c) => (
-        <Text
+        <Html
           key={c.cluster_id}
-          font={labelFontUrl}
           position={[c.x, c.y, 1]}
-          fontSize={0.55}
-          color="#dfe6ff"
-          fillOpacity={0.55}
-          anchorX="center"
-          anchorY="middle"
-          letterSpacing={0.06}
-          outlineWidth={0.02}
-          outlineColor={BG_COLOR}
+          center
+          zIndexRange={[5, 0]}
+          style={{ pointerEvents: 'none' }}
         >
-          {c.label.toUpperCase()}
-        </Text>
+          <div className="cluster-label">{c.label}</div>
+        </Html>
       ))}
 
       {/* Sparse regions — gaps in the model's vocabulary coverage */}

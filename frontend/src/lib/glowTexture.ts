@@ -14,9 +14,9 @@ export const glowTexture = (() => {
   const half = size / 2
   const gradient = ctx.createRadialGradient(half, half, 0, half, half, half)
   gradient.addColorStop(0, 'rgba(255,255,255,1)')
-  gradient.addColorStop(0.22, 'rgba(255,255,255,0.95)')
-  gradient.addColorStop(0.35, 'rgba(255,255,255,0.35)')
-  gradient.addColorStop(0.6, 'rgba(255,255,255,0.08)')
+  gradient.addColorStop(0.42, 'rgba(255,255,255,1)')
+  gradient.addColorStop(0.52, 'rgba(255,255,255,0.35)')
+  gradient.addColorStop(0.62, 'rgba(255,255,255,0)')
   gradient.addColorStop(1, 'rgba(255,255,255,0)')
   ctx.fillStyle = gradient
   ctx.fillRect(0, 0, size, size)
