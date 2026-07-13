@@ -213,59 +213,61 @@ function LineageTrace({
 }
 
 /**
- * Screen-space cluster labels: constant pixel size like a map app, fading by
- * camera distance, with collision decluttering — when two labels overlap on
- * screen, the larger cluster wins and the other fades out.
+ * Screen-space cluster labels with zoom-progressive disclosure: constant
+ * pixel size like a map app, fading by camera distance, with collision
+ * decluttering (larger clusters win overlapping screen space). Each label's
+ * visible range scales with cluster size, so zoomed out you see the major
+ * neighborhoods and flying closer surfaces the small local clusters.
  */
 function ClusterLabels({ clusters }: { clusters: ClusterInfo[] }) {
-  const topClusters = useMemo(() => {
-    return [...clusters].sort((a, b) => b.size - a.size).slice(0, 20)
-  }, [clusters])
+  // Sorted by size so iteration order = declutter priority
+  const sorted = useMemo(() => [...clusters].sort((a, b) => b.size - a.size), [clusters])
 
   const refs = useRef<(HTMLDivElement | null)[]>([])
   const worldPositions = useMemo(
-    () =>
-      topClusters.map(
-        (c) => new THREE.Vector3(c.centroid_x, c.centroid_y, c.centroid_z ?? 0),
-      ),
-    [topClusters],
+    () => sorted.map((c) => new THREE.Vector3(c.centroid_x, c.centroid_y, c.centroid_z ?? 0)),
+    [sorted],
   )
+  // Big clusters stay labeled from afar; small ones appear as you approach
+  const visibleRanges = useMemo(() => sorted.map((c) => 8 + Math.sqrt(c.size) * 1.1), [sorted])
 
   const projected = useMemo(() => new THREE.Vector3(), [])
 
   useFrame(({ camera, size }) => {
-    // Iteration order is priority order (largest clusters first)
     const placed: { x: number; y: number }[] = []
-    for (let i = 0; i < topClusters.length; i++) {
+    for (let i = 0; i < sorted.length; i++) {
       const el = refs.current[i]
       if (!el) continue
 
       const d = camera.position.distanceTo(worldPositions[i])
+      const range = visibleRanges[i]
       let opacity = 1
       if (d < 4) opacity = Math.max(0, (d - 1.8) / 2.2)
-      else if (d > 26) opacity = Math.max(0, 1 - (d - 26) / 16)
+      else if (d > range) opacity = Math.max(0, 1 - (d - range) / 8)
 
-      projected.copy(worldPositions[i]).project(camera)
-      if (projected.z > 1) opacity = 0 // behind the camera
-
-      const x = (projected.x * 0.5 + 0.5) * size.width
-      const y = (-projected.y * 0.5 + 0.5) * size.height
       if (opacity > 0) {
-        for (const p of placed) {
-          if (Math.abs(p.x - x) < 120 && Math.abs(p.y - y) < 24) {
-            opacity = 0
-            break
+        projected.copy(worldPositions[i]).project(camera)
+        if (projected.z > 1) {
+          opacity = 0 // behind the camera
+        } else {
+          const x = (projected.x * 0.5 + 0.5) * size.width
+          const y = (-projected.y * 0.5 + 0.5) * size.height
+          for (const p of placed) {
+            if (Math.abs(p.x - x) < 120 && Math.abs(p.y - y) < 24) {
+              opacity = 0
+              break
+            }
           }
+          if (opacity > 0.05) placed.push({ x, y })
         }
       }
-      if (opacity > 0.05) placed.push({ x, y })
       el.style.opacity = String(0.9 * opacity)
     }
   })
 
   return (
     <>
-      {topClusters.map((c, i) => (
+      {sorted.map((c, i) => (
         <Html
           key={c.cluster_id}
           position={worldPositions[i]}
@@ -278,6 +280,7 @@ function ClusterLabels({ clusters }: { clusters: ClusterInfo[] }) {
               refs.current[i] = el
             }}
             className="cluster-label"
+            style={{ fontSize: c.size > 150 ? 11 : c.size > 80 ? 10 : 9, opacity: 0 }}
           >
             {c.label}
           </div>
@@ -447,6 +450,11 @@ export default function ScatterPlot3D({
   const idleTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const controlsRef = useRef<OrbitControlsType>(null)
 
+  const clusterNames = useMemo(
+    () => new Map(clusters.map((c) => [c.cluster_id, c.label])),
+    [clusters],
+  )
+
   const handleHover = useCallback(
     (p: VizPoint | null) => {
       setHoveredPoint(p)
@@ -576,6 +584,11 @@ export default function ScatterPlot3D({
                 />
                 {hoveredPoint.discipline} | {hoveredPoint.source}
               </div>
+              {hoveredPoint.cluster >= 0 && clusterNames.has(hoveredPoint.cluster) && (
+                <div className="text-slate-500 text-[11px] mt-0.5">
+                  in {clusterNames.get(hoveredPoint.cluster)}
+                </div>
+              )}
             </div>
           </Html>
         )}

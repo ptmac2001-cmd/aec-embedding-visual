@@ -16,6 +16,7 @@ interface PointCloud2DProps {
   onHover: (point: VizPoint | null) => void
   onClick: (point: VizPoint | null) => void
   highlightedIds: Set<string>
+  clusterNames: Map<number, string>
 }
 
 function PointCloud2D({
@@ -26,6 +27,7 @@ function PointCloud2D({
   onHover,
   onClick,
   highlightedIds,
+  clusterNames,
 }: PointCloud2DProps) {
   const [hoveredPoint, setHoveredPoint] = useState<VizPoint | null>(null)
   const hasFocus = highlightedIds.size > 0
@@ -99,6 +101,11 @@ function PointCloud2D({
               />
               {hoveredPoint.discipline}
             </div>
+            {hoveredPoint.cluster >= 0 && clusterNames.has(hoveredPoint.cluster) && (
+              <div className="text-slate-500 text-[11px] mt-0.5">
+                in {clusterNames.get(hoveredPoint.cluster)}
+              </div>
+            )}
           </div>
         </Html>
       )}
@@ -129,6 +136,11 @@ export default function ScatterPlot2D({
   onHover,
   onClick,
 }: ScatterPlot2DProps) {
+  const clusterNames = useMemo(
+    () => new Map(clusters.map((c) => [c.cluster_id, c.label])),
+    [clusters],
+  )
+
   // Cluster centroids computed from the 2D projection itself (the stored
   // centroid_x/y refer to the 3D layout, which is a different projection)
   const labels2d = useMemo(() => {
@@ -167,6 +179,7 @@ export default function ScatterPlot2D({
         onHover={onHover}
         onClick={onClick}
         highlightedIds={highlightedIds}
+        clusterNames={clusterNames}
       />
 
       {/* Cluster labels at true 2D centroids — constant screen size */}
