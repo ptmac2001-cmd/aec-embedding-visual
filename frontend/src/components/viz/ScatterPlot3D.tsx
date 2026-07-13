@@ -230,11 +230,18 @@ function ClusterLabels({ clusters }: { clusters: ClusterInfo[] }) {
   )
   // Big clusters stay labeled from afar; small ones appear as you approach
   const visibleRanges = useMemo(() => sorted.map((c) => 8 + Math.sqrt(c.size) * 1.1), [sorted])
+  // Approximate screen half-width of each label (10-11px mono + tracking)
+  const halfWidths = useMemo(() => sorted.map((c) => c.label.length * 3.6 + 14), [sorted])
 
   const projected = useMemo(() => new THREE.Vector3(), [])
 
   useFrame(({ camera, size }) => {
-    const placed: { x: number; y: number }[] = []
+    // Hard cap on simultaneous labels, loosening as you zoom in. Iteration
+    // is priority order, so the cap always keeps the largest clusters.
+    const zoom = camera.position.length()
+    const maxLabels = zoom > 22 ? 7 : zoom > 12 ? 10 : zoom > 6 ? 14 : 18
+
+    const placed: { x: number; y: number; hw: number }[] = []
     for (let i = 0; i < sorted.length; i++) {
       const el = refs.current[i]
       if (!el) continue
@@ -245,6 +252,8 @@ function ClusterLabels({ clusters }: { clusters: ClusterInfo[] }) {
       if (d < 4) opacity = Math.max(0, (d - 1.8) / 2.2)
       else if (d > range) opacity = Math.max(0, 1 - (d - range) / 8)
 
+      if (opacity > 0 && placed.length >= maxLabels) opacity = 0
+
       if (opacity > 0) {
         projected.copy(worldPositions[i]).project(camera)
         if (projected.z > 1) {
@@ -252,13 +261,14 @@ function ClusterLabels({ clusters }: { clusters: ClusterInfo[] }) {
         } else {
           const x = (projected.x * 0.5 + 0.5) * size.width
           const y = (-projected.y * 0.5 + 0.5) * size.height
+          const hw = halfWidths[i]
           for (const p of placed) {
-            if (Math.abs(p.x - x) < 120 && Math.abs(p.y - y) < 24) {
+            if (Math.abs(p.x - x) < p.hw + hw && Math.abs(p.y - y) < 32) {
               opacity = 0
               break
             }
           }
-          if (opacity > 0.05) placed.push({ x, y })
+          if (opacity > 0.05) placed.push({ x, y, hw })
         }
       }
       el.style.opacity = String(0.9 * opacity)
