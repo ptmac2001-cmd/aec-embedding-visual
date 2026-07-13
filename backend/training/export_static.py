@@ -48,15 +48,33 @@ def build_hierarchy_edges() -> np.ndarray:
     return np.array(edges, dtype=np.uint32)
 
 
+def apply_curated_cluster_names():
+    """Overlay hand-curated category names onto the machine-picked labels."""
+    overlay_path = Path(__file__).parent / "cluster_names.json"
+    clusters = json.loads((VIZ_DIR / "clusters.json").read_text())
+    if overlay_path.exists():
+        overlay = json.loads(overlay_path.read_text())
+        renamed = 0
+        for c in clusters:
+            name = overlay.get(str(c["cluster_id"]))
+            if name:
+                c["label"] = name
+                renamed += 1
+        print(f"  applied {renamed}/{len(clusters)} curated cluster names")
+    (OUT_DIR / "clusters.json").write_text(json.dumps(clusters))
+
+
 def export():
     OUT_DIR.mkdir(parents=True, exist_ok=True)
 
-    for name in ["umap_2d.json", "umap_3d.json", "clusters.json", "gaps.json"]:
+    for name in ["umap_2d.json", "umap_3d.json", "gaps.json"]:
         src = VIZ_DIR / name
         if not src.exists():
             raise FileNotFoundError(f"{src} missing — run reduce_dimensions.py first")
         shutil.copy(src, OUT_DIR / name)
         print(f"  copied {name} ({src.stat().st_size / 1024:.0f} KB)")
+
+    apply_curated_cluster_names()
 
     embeddings = np.load(VIZ_DIR / "embeddings.npy").astype(np.float32)
     count, dim = embeddings.shape
