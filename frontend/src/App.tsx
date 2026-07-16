@@ -30,6 +30,7 @@ function EmbeddingExplorer() {
   const [is3D, setIs3D] = useState(true)
   const [showEdges, setShowEdges] = useState(true)
   const [driftEnabled, setDriftEnabled] = useState(true)
+  const [sidebarOpen, setSidebarOpen] = useState(true)
   const [visibleDisciplines, setVisibleDisciplines] = useState<Set<string>>(new Set(ALL_DISCIPLINES))
   const [selectedPoint, setSelectedPoint] = useState<VizPoint | null>(null)
   const [neighborPoints, setNeighborPoints] = useState<VizPoint[]>([])
@@ -201,7 +202,7 @@ function EmbeddingExplorer() {
       </main>
 
       {/* Floating sidebar */}
-      <Sidebar>
+      <Sidebar open={sidebarOpen} onToggle={() => setSidebarOpen(!sidebarOpen)}>
         <SearchBar onSearch={handleSearch} isLoading={search.isPending} />
         <DisciplineFilter
           visible={visibleDisciplines}
