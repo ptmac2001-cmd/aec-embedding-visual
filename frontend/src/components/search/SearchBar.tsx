@@ -22,7 +22,7 @@ export default function SearchBar({ onSearch, isLoading }: SearchBarProps) {
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Find your star… e.g. digital twin"
+          placeholder="Search for a term…"
           className="flex-1 min-w-0 bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-violet-400/60 focus:bg-white/8 transition-colors"
         />
         <button
