@@ -203,7 +203,122 @@ body {
   box-shadow: 0 0 12px #fff;
 }
 .story-track {
-  padding: 38vh 0 0;
+  padding: 0;
+}
+
+/* Landing screen before step 1. It scrolls away like any section; while it
+   shows, the story's fixed chrome stays hidden. */
+.story-intro {
+  position: relative;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0 64px;
+  background: linear-gradient(90deg, rgba(5, 6, 14, 0.94) 0%, rgba(5, 6, 14, 0.82) 38%, rgba(5, 6, 14, 0.15) 70%, rgba(5, 6, 14, 0));
+}
+.story-intro-inner {
+  max-width: 640px;
+}
+.story-intro-eyebrow {
+  font-size: 13px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #7dd3fc;
+  margin-bottom: 22px;
+}
+.story-intro-title {
+  font-size: clamp(34px, 4.2vw, 52px);
+  line-height: 1.05;
+  color: #fff;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  margin: 0 0 24px;
+}
+.story-intro-p {
+  font-size: 18px;
+  line-height: 1.6;
+  color: #cbd5e1;
+  margin: 0 0 16px;
+}
+.story-intro-p b {
+  color: #fff;
+  font-weight: 600;
+}
+.story-intro-btns {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 18px;
+}
+.story-intro-btn {
+  font-size: 15px;
+  padding: 12px 20px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #e2e8f0;
+  background: rgba(255, 255, 255, 0.05);
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+.story-intro-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+.story-intro-btn--primary {
+  background: #e0f2fe;
+  color: #05060e;
+  border-color: #e0f2fe;
+  font-weight: 600;
+}
+.story-intro-btn--primary:hover {
+  background: #fff;
+}
+.story-intro-foot {
+  font-size: 13px;
+  color: #64748b;
+  margin-top: 26px;
+}
+.story-intro-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 28px;
+  transform: translateX(-50%);
+  text-align: center;
+  font-size: 12px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: #94a3b8;
+}
+.story-intro-inner,
+.story-intro-hint {
+  transition: opacity 0.4s ease;
+}
+.story-scroller:not(.story-scroller--intro) .story-intro-inner,
+.story-scroller:not(.story-scroller--intro) .story-intro-hint {
+  opacity: 0;
+}
+.story-intro-hint i {
+  display: block;
+  width: 1px;
+  height: 34px;
+  margin: 10px auto 0;
+  background: linear-gradient(#94a3b8, transparent);
+}
+.story-col,
+.story-topfade,
+.story-brand,
+.story-rail,
+.story-fixed {
+  transition: opacity 0.4s ease;
+}
+.story-scroller--intro .story-col,
+.story-scroller--intro .story-topfade,
+.story-scroller--intro .story-brand,
+.story-scroller--intro .story-rail,
+.story-scroller--intro .story-fixed {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
 }
 /* Sections are text plus a gap, so the next card arrives as the current one
    leaves; a section is current while its text sits at the trigger line (45%). */
@@ -318,7 +433,31 @@ body {
     display: none;
   }
   .story-track {
-    padding-top: 74vh;
+    padding-top: 0;
+  }
+  .story-intro {
+    justify-content: flex-end;
+    padding: 0 22px 36px;
+    background: linear-gradient(0deg, rgba(5, 6, 14, 0.97) 62%, rgba(5, 6, 14, 0.55) 80%, rgba(5, 6, 14, 0));
+  }
+  .story-intro-title {
+    font-size: 31px;
+    margin-bottom: 16px;
+  }
+  .story-intro-p {
+    font-size: 15.5px;
+    margin-bottom: 12px;
+  }
+  .story-intro-btn {
+    flex: 1;
+    font-size: 14px;
+    padding: 12px 10px;
+  }
+  .story-intro-foot {
+    margin-top: 16px;
+  }
+  .story-intro-hint {
+    display: none;
   }
   .story-section {
     padding: 0 16px 30vh;

@@ -51,6 +51,8 @@ function EmbeddingExplorer() {
     window.location.hash === '#explore' ? STEP.explore : STEP.numbers,
   )
   const [tourStop, setTourStop] = useState(0)
+  // The landing screen shows before step 1
+  const [storyIntro, setStoryIntro] = useState(true)
   const [storyNeighbors, setStoryNeighbors] = useState<ScoredPoint[]>([])
   const storyActive = storyStep !== STEP.explore
   const windowWidth = useWindowWidth()
@@ -214,10 +216,12 @@ function EmbeddingExplorer() {
         distance: storyStep === STEP.place ? 1.3 : 1.6,
       }
     : OVERVIEW
-  const storyColorMode: ColorMode =
-    storyStep === STEP.clusters ? 'cluster' : storyStep <= STEP.zoomOut ? 'white' : 'discipline'
-  const storyLabelMode: LabelMode =
-    storyStep === STEP.color
+  const storyColorMode: ColorMode = storyIntro
+    ? 'discipline'
+    : storyStep === STEP.clusters ? 'cluster' : storyStep <= STEP.zoomOut ? 'white' : 'discipline'
+  const storyLabelMode: LabelMode = storyIntro
+    ? 'none'
+    : storyStep === STEP.color
       ? 'guideStars'
       : storyStep === STEP.clusters
         ? 'clusters'
@@ -245,6 +249,7 @@ function EmbeddingExplorer() {
   }, [])
 
   const handleStorySlot = useCallback((step: number, stop: number) => {
+    setStoryIntro(false)
     setStoryStep(step)
     setTourStop(stop)
   }, [])
@@ -255,6 +260,13 @@ function EmbeddingExplorer() {
     setShowEdges(false)
     setVisibleDisciplines(new Set(ALL_DISCIPLINES))
     setIs3D(true)
+    setStoryStep(STEP.numbers)
+    setStoryIntro(true)
+    setTourStop(0)
+  }, [])
+
+  const showStoryIntro = useCallback(() => {
+    setStoryIntro(true)
     setStoryStep(STEP.numbers)
     setTourStop(0)
   }, [])
@@ -277,7 +289,7 @@ function EmbeddingExplorer() {
       {/* Full-bleed canvas */}
       <main
         className="absolute inset-0 transition-opacity duration-1000"
-        style={{ opacity: storyActive && CLOUD_HIDDEN_STEPS.includes(storyStep) ? 0 : 1 }}
+        style={{ opacity: storyActive && !storyIntro && CLOUD_HIDDEN_STEPS.includes(storyStep) ? 0 : 1 }}
       >
         {buffers && is3D && (
           <ScatterPlot3D
@@ -332,6 +344,8 @@ function EmbeddingExplorer() {
         <StoryOverlay
           step={storyStep}
           stop={tourStop}
+          intro={storyIntro}
+          onIntro={showStoryIntro}
           onSlot={handleStorySlot}
           onSkipToExplorer={enterExplorer}
           pointsById={pointsById}
