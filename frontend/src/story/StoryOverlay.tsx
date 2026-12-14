@@ -1,20 +1,28 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { VizPoint } from '../types'
 import type { ScoredPoint } from '../lib/staticData'
 import { similarityOfTerms, vectorOfTerm } from '../lib/staticData'
 import { DISCIPLINES, getDisciplineColor, getDisciplineLabel } from '../utils/colors'
 import { AHU_ID, AIR_HANDLER_ID, OFFICE_CHAIRS_ID, STEP, STEPS, TOUR } from './steps'
 import Barcode from './Barcode'
-import { createWheelStepper } from './wheelStepper'
+
+/** One scroll section of the story: a step, or one stop of the tour. */
+interface Slot {
+  step: number
+  stop: number
+}
+
+/** Every section in scroll order: steps 1-5, the ten tour stops, neighborhoods, explore. */
+const SLOTS: Slot[] = STEPS.flatMap((_, step) =>
+  step === STEP.tour ? TOUR.map((_, stop) => ({ step, stop })) : [{ step, stop: 0 }],
+)
+const slotIndex = (step: number, stop = 0) => SLOTS.findIndex((s) => s.step === step && s.stop === stop)
 
 interface StoryOverlayProps {
   step: number
   stop: number
-  onNext: () => void
-  onPrev: () => void
-  onGoToStep: (step: number) => void
-  onGoToStop: (stop: number) => void
-  onSkipTour: () => void
+  /** Called when scrolling brings another section to the middle of the screen. */
+  onSlot: (step: number, stop: number) => void
   onSkipToExplorer: () => void
   pointsById: Map<string, VizPoint>
   /** Nearest terms of the current focus (step 3 and each tour stop). */
@@ -23,8 +31,6 @@ interface StoryOverlayProps {
   clusterCount: number
 }
 
-const SWIPE_THRESHOLD = 50
-
 function Rich({ html }: { html: string }) {
   // Story copy is our own static text; <em> marks emphasized phrases.
   return <p className="story-p" dangerouslySetInnerHTML={{ __html: html }} />
@@ -32,58 +38,50 @@ function Rich({ html }: { html: string }) {
 
 const fmt = (x: number | null | undefined) => (x == null ? '…' : x.toFixed(2))
 
+/**
+ * The story is an ordinary scrolling page: the browser owns scrolling (mouse
+ * wheel, trackpad, touch, keyboard, scrollbar), and the section crossing the
+ * middle of the screen decides what the 3D view and fixed panels show.
+ */
 export default function StoryOverlay(props: StoryOverlayProps) {
-  const { step, stop, onNext, onPrev, pointsById, neighbors } = props
+  const { step, stop, pointsById, neighbors, onSlot, onSkipToExplorer } = props
+  const scroller = useRef<HTMLDivElement>(null)
+  const sections = useRef<(HTMLElement | null)[]>([])
 
-  // --- input: wheel, touch and keyboard all move one step at a time ---
-  const handlers = useRef({ onNext, onPrev, onSkipToExplorer: props.onSkipToExplorer })
+  const scrollToSlot = (i: number) =>
+    sections.current[i]?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+
+  // Focus the scroller so arrow keys, Page Down and Space scroll it natively
   useEffect(() => {
-    handlers.current = { onNext, onPrev, onSkipToExplorer: props.onSkipToExplorer }
+    scroller.current?.focus({ preventScroll: true })
+  }, [])
+
+  // The section crossing the middle line is the current one
+  const callbacks = useRef({ onSlot, onSkipToExplorer })
+  useEffect(() => {
+    callbacks.current = { onSlot, onSkipToExplorer }
   })
-
   useEffect(() => {
-    const go = (dir: 1 | -1) => {
-      if (dir > 0) handlers.current.onNext()
-      else handlers.current.onPrev()
-    }
-    const wheelStep = createWheelStepper()
-    const onWheel = (e: WheelEvent) => {
-      if ((e.target as HTMLElement).closest?.('[data-story-scrollable]')) return
-      // timeStamp is when the OS sent the event, so a busy frame doesn't stretch the gaps
-      const dir = wheelStep(e.timeStamp, e.deltaY, e.deltaMode)
-      if (dir !== 0) go(dir)
-    }
-    let touchY: number | null = null
-    const onTouchStart = (e: TouchEvent) => {
-      touchY = e.touches[0]?.clientY ?? null
-    }
-    const onTouchEnd = (e: TouchEvent) => {
-      if (touchY === null) return
-      const dy = touchY - (e.changedTouches[0]?.clientY ?? touchY)
-      touchY = null
-      if (Math.abs(dy) > SWIPE_THRESHOLD) go(dy > 0 ? 1 : -1)
-    }
+    const root = scroller.current
+    if (!root) return
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          if (!e.isIntersecting) continue
+          const slot = SLOTS[Number((e.target as HTMLElement).dataset.slot)]
+          if (slot.step === STEP.explore) callbacks.current.onSkipToExplorer()
+          else callbacks.current.onSlot(slot.step, slot.stop)
+        }
+      },
+      { root, rootMargin: '-50% 0px -50% 0px' },
+    )
+    sections.current.forEach((el) => el && io.observe(el))
     const onKey = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement).tagName
-      if (tag === 'INPUT' || tag === 'TEXTAREA') return
-      if (['ArrowDown', 'PageDown', ' ', 'ArrowRight'].includes(e.key)) {
-        e.preventDefault()
-        go(1)
-      } else if (['ArrowUp', 'PageUp', 'ArrowLeft'].includes(e.key)) {
-        e.preventDefault()
-        go(-1)
-      } else if (e.key === 'Escape' || e.key === 'End') {
-        handlers.current.onSkipToExplorer()
-      }
+      if (e.key === 'Escape') callbacks.current.onSkipToExplorer()
     }
-    window.addEventListener('wheel', onWheel, { passive: true })
-    window.addEventListener('touchstart', onTouchStart, { passive: true })
-    window.addEventListener('touchend', onTouchEnd, { passive: true })
     window.addEventListener('keydown', onKey)
     return () => {
-      window.removeEventListener('wheel', onWheel)
-      window.removeEventListener('touchstart', onTouchStart)
-      window.removeEventListener('touchend', onTouchEnd)
+      io.disconnect()
       window.removeEventListener('keydown', onKey)
     }
   }, [])
@@ -102,73 +100,80 @@ export default function StoryOverlay(props: StoryOverlayProps) {
     )
   }, [])
 
-  const s = STEPS[step]
   const isTour = step === STEP.tour
   const tourStar = isTour ? pointsById.get(TOUR[stop].id) : undefined
   const fill = (html: string) => html.replace('{air}', fmt(sims.air)).replace('{chairs}', fmt(sims.chair))
+  const current = slotIndex(step, isTour ? stop : 0)
+  const onPrev = () => scrollToSlot(Math.max(0, current - 1))
+  const onNext = () => scrollToSlot(current + 1)
 
-  const title = isTour ? `Stop ${stop + 1} of ${TOUR.length}: ${tourStar?.text ?? ''}` : s.title
-  const body = isTour ? [...s.body, TOUR[stop].caption] : s.body
-  const prevText =
-    step === 0 ? null : step - 1 === STEP.tour ? TOUR[TOUR.length - 1].caption : STEPS[step - 1].body.at(-1)!
-  const nextTitle =
-    isTour && stop < TOUR.length - 1
-      ? `Stop ${stop + 2}: ${pointsById.get(TOUR[stop + 1].id)?.text ?? ''}`
-      : step + 1 === STEP.tour
-        ? `Stop 1 of ${TOUR.length}: ${pointsById.get(TOUR[0].id)?.text ?? ''}`
-        : STEPS[step + 1]?.title
+  const cards = useMemo(
+    () =>
+      SLOTS.map(({ step: st, stop: sp }) => {
+        const s = STEPS[st]
+        if (st !== STEP.tour) return { kicker: s.kicker, title: s.title, body: s.body }
+        const name = pointsById.get(TOUR[sp].id)?.text ?? ''
+        return {
+          kicker: s.kicker,
+          title: `Stop ${sp + 1} of ${TOUR.length}: ${name}`,
+          body: sp === 0 ? [...s.body, TOUR[sp].caption] : [TOUR[sp].caption],
+        }
+      }),
+    [pointsById],
+  )
 
   return (
-    <div className="story-root" aria-live="polite">
-      {/* Text column */}
-      <div className="story-col">
-        <div className="story-brand">
-          <span className="text-white font-semibold">AEC Constellation</span>
-          <span className="story-brand-sub">
-            <span className="text-slate-500 mx-2">·</span>
-            How embeddings work
-          </span>
-          <button className="glass-chip ml-3 pointer-events-auto" onClick={props.onSkipToExplorer}>
-            Skip to explorer ⇥
-          </button>
-        </div>
-
-        <nav className="story-rail" aria-label="Story steps">
-          {STEPS.map((st, i) => (
-            <button
-              key={i}
-              className={`story-dot ${i === step ? 'story-dot--on' : i < step ? 'story-dot--done' : ''}`}
-              style={{ top: `${(i / (STEPS.length - 1)) * 100}%` }}
-              onClick={() => props.onGoToStep(i)}
-              title={st.title}
-              aria-label={`Step ${i + 1}: ${st.title}`}
-              aria-current={i === step ? 'step' : undefined}
-            />
-          ))}
-        </nav>
-
-        {prevText && <div className="story-ghost story-ghost--prev" dangerouslySetInnerHTML={{ __html: fill(prevText) }} />}
-
-        <div className="story-card" key={`${step}-${isTour ? stop : 0}`}>
-          <div className="story-kicker">{s.kicker}</div>
-          <h2 className="story-title font-display">{title}</h2>
-          {body.map((b, i) => (
-            <Rich key={i} html={fill(b)} />
-          ))}
-        </div>
-
-        {nextTitle && (
-          <div className="story-ghost story-ghost--next">
-            <div className="story-kicker !mb-1 !text-slate-600">Next</div>
-            {nextTitle}
-          </div>
-        )}
-        <div className="story-hint">Scroll, swipe or use the arrow keys ↓</div>
+    <div className="story-scroller" ref={scroller} tabIndex={-1} aria-label="How embeddings work">
+      {/* Fixed chrome: the text column's backdrop, title, skip button and step rail */}
+      <div className="story-col" />
+      <div className="story-brand">
+        <span className="text-white font-semibold">AEC Constellation</span>
+        <span className="story-brand-sub">
+          <span className="text-slate-500 mx-2">·</span>
+          How embeddings work
+        </span>
+        <button className="glass-chip ml-3" onClick={onSkipToExplorer}>
+          Skip to explorer ⇥
+        </button>
       </div>
+      <nav className="story-rail" aria-label="Story steps">
+        {STEPS.map((st, i) => (
+          <button
+            key={i}
+            className={`story-dot ${i === step ? 'story-dot--on' : i < step ? 'story-dot--done' : ''}`}
+            style={{ top: `${(i / (STEPS.length - 1)) * 100}%` }}
+            onClick={() => scrollToSlot(slotIndex(i))}
+            title={st.title}
+            aria-label={`Step ${i + 1}: ${st.title}`}
+            aria-current={i === step ? 'step' : undefined}
+          />
+        ))}
+      </nav>
 
-      {/* Visuals for the first two steps (the 3D cloud is hidden behind them) */}
+      {/* The scrolling text: one section per step or tour stop */}
+      {cards.map((c, i) => (
+        <section
+          key={i}
+          data-slot={i}
+          ref={(el) => {
+            sections.current[i] = el
+          }}
+          className={`story-section ${SLOTS[i].step === STEP.tour && SLOTS[i].stop > 0 ? 'story-section--short' : ''}`}
+        >
+          <div className={`story-card ${i === current ? 'story-card--on' : ''}`}>
+            <div className="story-kicker">{c.kicker}</div>
+            <h2 className="story-title font-display">{c.title}</h2>
+            {c.body.map((b, j) => (
+              <Rich key={j} html={fill(b)} />
+            ))}
+            {i === 0 && <div className="story-hint">Scroll down to begin ↓</div>}
+          </div>
+        </section>
+      ))}
+
+      {/* Fixed visuals for the current section */}
       {step === STEP.numbers && (
-        <div className="story-visual">
+        <div className="story-visual story-fixed">
           <div className="flex items-center gap-4 flex-wrap">
             <div className="glass-panel px-5 py-3 text-2xl font-semibold text-white">Air Handling Unit (AHU)</div>
             <div className="text-3xl text-slate-500">→</div>
@@ -199,7 +204,7 @@ export default function StoryOverlay(props: StoryOverlayProps) {
       )}
 
       {step === STEP.similar && (
-        <div className="story-visual">
+        <div className="story-visual story-fixed">
           {vecs && (
             <div className="space-y-8">
               <BarRow label="Air Handling Unit (AHU)" color="#ff9f43" values={vecs.ahu} badge={<span className="text-slate-400 text-[13px]">reference term</span>} />
@@ -231,7 +236,7 @@ export default function StoryOverlay(props: StoryOverlayProps) {
 
       {/* Right-hand info cards */}
       {step === STEP.place && (
-        <div className="story-side story-side--desktop glass-panel">
+        <div className="story-side story-fixed story-side--desktop glass-panel">
           <div className="story-kicker">Closest terms</div>
           {neighbors.slice(0, 6).map((n) => (
             <div key={n.point.id} className="flex justify-between gap-4 text-[13px] py-0.5 text-slate-200">
@@ -247,14 +252,14 @@ export default function StoryOverlay(props: StoryOverlayProps) {
       )}
 
       {step === STEP.zoomOut && (
-        <div className="story-side glass-panel">
+        <div className="story-side story-fixed glass-panel">
           <div className="text-2xl font-bold text-white">{props.termCount.toLocaleString()}</div>
           <div className="text-[13px] text-slate-300">terms · 384 dimensions → 3 with UMAP</div>
         </div>
       )}
 
       {step === STEP.color && (
-        <div className="story-legend">
+        <div className="story-legend story-fixed">
           {DISCIPLINES.map((d) => (
             <span key={d} className="glass-chip !cursor-default">
               <span style={{ color: getDisciplineColor(d) }}>●</span> {getDisciplineLabel(d)}
@@ -264,7 +269,7 @@ export default function StoryOverlay(props: StoryOverlayProps) {
       )}
 
       {isTour && tourStar && (
-        <div className="story-side glass-panel pointer-events-auto">
+        <div className="story-side story-fixed glass-panel pointer-events-auto">
           <div className="story-kicker" style={{ color: getDisciplineColor(tourStar.discipline) }}>
             Guide star · {getDisciplineLabel(tourStar.discipline)}
           </div>
@@ -294,7 +299,7 @@ export default function StoryOverlay(props: StoryOverlayProps) {
                 Continue →
               </button>
             )}
-            <button className="glass-chip ml-auto whitespace-nowrap" onClick={props.onSkipTour}>
+            <button className="glass-chip ml-auto whitespace-nowrap" onClick={() => scrollToSlot(slotIndex(STEP.clusters))}>
               Skip tour ↓
             </button>
           </div>
@@ -304,7 +309,7 @@ export default function StoryOverlay(props: StoryOverlayProps) {
                 key={t.id}
                 className="h-[3px] w-5 rounded-full cursor-pointer"
                 style={{ background: i === stop ? '#fff' : i < stop ? '#5a6488' : '#2a3150' }}
-                onClick={() => props.onGoToStop(i)}
+                onClick={() => scrollToSlot(slotIndex(STEP.tour, i))}
                 title={pointsById.get(t.id)?.text}
                 aria-label={`Stop ${i + 1}: ${pointsById.get(t.id)?.text}`}
               />
@@ -314,7 +319,7 @@ export default function StoryOverlay(props: StoryOverlayProps) {
       )}
 
       {step === STEP.clusters && (
-        <div className="story-side glass-panel">
+        <div className="story-side story-fixed glass-panel">
           <div className="text-2xl font-bold text-white">{props.clusterCount}</div>
           <div className="text-[13px] text-slate-300">
             clusters · <span className="text-slate-500">grey = between neighborhoods</span>
@@ -324,6 +329,7 @@ export default function StoryOverlay(props: StoryOverlayProps) {
     </div>
   )
 }
+
 
 function BarRow({
   label,
@@ -366,14 +372,14 @@ function SimilarityScale({ air, chair }: { air: number | null; chair: number | n
             style={{ left: `${Math.max(0, v) * 100}%` }}
           >
             <span className="text-[13px] whitespace-nowrap mb-1" style={{ color }}>
-              {label} {v.toFixed(2)}
+              {v === 1 ? '\u00a0' : `${label} ${v.toFixed(2)}`}
             </span>
             <span className="w-3.5 h-3.5 rounded-full" style={{ background: color }} />
           </div>
         ),
       )}
       <div className="absolute left-0 top-10 text-xs text-slate-500">0 · nothing in common</div>
-      <div className="absolute right-0 top-10 text-xs text-slate-500">1 · identical</div>
+      <div className="absolute right-0 top-10 text-xs text-slate-500">1 · identical (AHU vs. itself)</div>
     </div>
   )
 }

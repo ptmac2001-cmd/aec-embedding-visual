@@ -11,10 +11,10 @@ import DisciplineFilter from './components/filters/DisciplineFilter'
 import Sidebar from './components/layout/Sidebar'
 import { useEmbeddingData } from './hooks/useEmbeddingData'
 import { useSearch } from './hooks/useSearch'
-import { loadEdges, neighborsOfTerm } from './lib/staticData'
+import { getEmbeddingIndex, loadEdges, neighborsOfTerm } from './lib/staticData'
 import type { ScoredPoint } from './lib/staticData'
 import StoryOverlay from './story/StoryOverlay'
-import { AHU_ID, STEP, STEPS, TOUR, TOUR_MAX_NEIGHBORS, TOUR_MIN_SIMILARITY } from './story/steps'
+import { AHU_ID, STEP, TOUR, TOUR_MAX_NEIGHBORS, TOUR_MIN_SIMILARITY } from './story/steps'
 import type { VizPoint } from './types'
 import { DISCIPLINES } from './utils/colors'
 
@@ -159,6 +159,12 @@ function EmbeddingExplorer() {
   }, [])
 
   // ---------- Story ----------
+  // Start loading the embedding matrix right away, so the story's numbers and
+  // neighbors are ready before the reader scrolls to them
+  useEffect(() => {
+    if (storyActive) getEmbeddingIndex()
+  }, [storyActive])
+
   const storyFocusId =
     storyStep === STEP.place ? AHU_ID : storyStep === STEP.tour ? TOUR[tourStop].id : null
 
@@ -225,27 +231,10 @@ function EmbeddingExplorer() {
     setCameraGoal(OVERVIEW)
   }, [])
 
-  const goToStep = useCallback(
-    (i: number) => {
-      if (i === STEP.explore) return enterExplorer()
-      setStoryStep(i)
-      setTourStop(0)
-    },
-    [enterExplorer],
-  )
-
-  const storyNext = useCallback(() => {
-    if (storyStep === STEP.tour && tourStop < TOUR.length - 1) setTourStop(tourStop + 1)
-    else goToStep(Math.min(storyStep + 1, STEPS.length - 1))
-  }, [storyStep, tourStop, goToStep])
-
-  const storyPrev = useCallback(() => {
-    if (storyStep === STEP.tour && tourStop > 0) setTourStop(tourStop - 1)
-    else if (storyStep === STEP.clusters) {
-      setStoryStep(STEP.tour)
-      setTourStop(TOUR.length - 1)
-    } else if (storyStep > 0) goToStep(storyStep - 1)
-  }, [storyStep, tourStop, goToStep])
+  const handleStorySlot = useCallback((step: number, stop: number) => {
+    setStoryStep(step)
+    setTourStop(stop)
+  }, [])
 
   const replayStory = useCallback(() => {
     setSelectedPoint(null)
@@ -325,15 +314,12 @@ function EmbeddingExplorer() {
         )}
       </main>
 
-      {storyActive && !isLoading && (
+      {/* The story text needs no 3D data, so it shows while the cloud is still loading */}
+      {storyActive && (
         <StoryOverlay
           step={storyStep}
           stop={tourStop}
-          onNext={storyNext}
-          onPrev={storyPrev}
-          onGoToStep={goToStep}
-          onGoToStop={setTourStop}
-          onSkipTour={() => goToStep(STEP.clusters)}
+          onSlot={handleStorySlot}
           onSkipToExplorer={enterExplorer}
           pointsById={pointsById}
           neighbors={storyNeighbors}

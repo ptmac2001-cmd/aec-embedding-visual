@@ -131,23 +131,31 @@ body {
 }
 
 /* ---------- Scrollytelling story ---------- */
-.story-root {
+/* The story is a normal scrolling page laid over the 3D view. Chrome and
+   visuals are position: fixed inside it, so wheel events over them still
+   scroll the page. */
+.story-scroller {
   position: absolute;
   inset: 0;
   z-index: 10;
-  pointer-events: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  outline: none;
 }
-.story-root button {
-  pointer-events: auto;
+.story-scroller::-webkit-scrollbar {
+  display: none;
 }
 .story-col {
-  position: absolute;
+  position: fixed;
   inset: 0 auto 0 0;
   width: 520px;
+  pointer-events: none;
   background: linear-gradient(90deg, rgba(5, 6, 14, 0.96) 70%, rgba(5, 6, 14, 0));
 }
 .story-brand {
-  position: absolute;
+  position: fixed;
+  z-index: 2;
   left: 64px;
   top: 30px;
   font-size: 15px;
@@ -157,7 +165,8 @@ body {
   white-space: nowrap;
 }
 .story-rail {
-  position: absolute;
+  position: fixed;
+  z-index: 2;
   left: 36px;
   top: 150px;
   bottom: 150px;
@@ -183,36 +192,28 @@ body {
   background: #fff;
   box-shadow: 0 0 12px #fff;
 }
-.story-ghost {
-  position: absolute;
-  left: 64px;
-  width: 400px;
-  color: #4d5674;
-  font-size: 15px;
-  line-height: 1.45;
+.story-section {
+  position: relative;
+  height: 100vh;
 }
-.story-ghost--prev {
-  top: 96px;
-  max-height: 72px;
-  overflow: hidden;
-  opacity: 0.55;
-  mask-image: linear-gradient(0deg, #000, transparent);
+.story-section--short {
+  height: 70vh;
 }
-.story-ghost--next {
-  bottom: 56px;
+.story-section:last-child {
+  height: 110vh;
 }
 .story-card {
   position: absolute;
+  z-index: 1;
   left: 64px;
-  top: 230px;
+  top: 50%;
+  transform: translateY(-50%);
   width: 410px;
-  animation: story-in 0.6s ease both;
+  opacity: 0.3;
+  transition: opacity 0.4s ease;
 }
-@keyframes story-in {
-  from {
-    opacity: 0;
-    transform: translateY(24px);
-  }
+.story-card--on {
+  opacity: 1;
 }
 .story-kicker {
   font-size: 12px;
@@ -241,55 +242,58 @@ body {
   font-weight: 600;
 }
 .story-hint {
-  position: absolute;
-  left: 64px;
-  bottom: 22px;
-  font-size: 12px;
-  color: #5a6488;
+  margin-top: 28px;
+  font-size: 13px;
+  color: #7d89b0;
+}
+.story-fixed {
+  position: fixed;
+  z-index: 2;
+  animation: story-in 0.6s ease both;
+}
+@keyframes story-in {
+  from {
+    opacity: 0;
+  }
 }
 .story-visual {
-  position: absolute;
   left: 600px;
   right: 80px;
   top: 50%;
   transform: translateY(-50%);
   max-width: 900px;
-  animation: story-in 0.6s ease both;
+  pointer-events: none;
 }
 .story-side {
-  position: absolute;
   top: 24px;
   right: 24px;
   width: 360px;
   padding: 16px 18px;
-  animation: story-in 0.6s ease both;
 }
 .story-legend {
-  position: absolute;
   left: 560px;
   right: 24px;
   bottom: 24px;
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+  pointer-events: none;
 }
 
-/* Narrow screens: the text becomes a bottom sheet over the cloud */
+/* Narrow screens: the text cards sit at the bottom, over the cloud */
 @media (max-width: 860px) {
   .story-col {
     inset: auto 0 0 0;
     width: auto;
-    height: 58%;
-    background: linear-gradient(0deg, rgba(5, 6, 14, 0.97) 72%, rgba(5, 6, 14, 0));
+    height: 50%;
+    background: linear-gradient(0deg, rgba(5, 6, 14, 0.97) 60%, rgba(5, 6, 14, 0));
   }
   .story-brand {
-    position: fixed;
     left: 16px;
     top: 14px;
     font-size: 13px;
   }
   .story-rail,
-  .story-ghost,
   .story-legend,
   .story-brand-sub,
   .story-footnote,
@@ -301,7 +305,8 @@ body {
     left: 20px;
     right: 20px;
     top: auto;
-    bottom: 44px;
+    bottom: 32px;
+    transform: none;
     width: auto;
   }
   .story-title {
@@ -311,10 +316,6 @@ body {
   .story-p {
     font-size: 15px;
     margin-bottom: 8px;
-  }
-  .story-hint {
-    left: 20px;
-    bottom: 14px;
   }
   .story-visual {
     left: 16px;

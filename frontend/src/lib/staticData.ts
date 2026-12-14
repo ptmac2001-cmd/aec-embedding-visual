@@ -32,8 +32,17 @@ async function fetchBuffer(path: string): Promise<ArrayBuffer> {
   return res.arrayBuffer()
 }
 
+const pointsPromises = new Map<number, Promise<VizPoint[]>>()
+
+/** Points for the 2D or 3D map, fetched and parsed once (the view and the embedding index share them). */
 export function loadPoints(dim: 2 | 3): Promise<VizPoint[]> {
-  return fetchJson<VizPoint[]>(`${import.meta.env.BASE_URL}data/umap_${dim}d.json`)
+  let p = pointsPromises.get(dim)
+  if (!p) {
+    p = fetchJson<VizPoint[]>(`${import.meta.env.BASE_URL}data/umap_${dim}d.json`)
+    p.catch(() => pointsPromises.delete(dim))
+    pointsPromises.set(dim, p)
+  }
+  return p
 }
 
 export function loadClusters(): Promise<ClusterInfo[]> {
