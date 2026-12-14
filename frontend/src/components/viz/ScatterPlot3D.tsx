@@ -85,9 +85,13 @@ function PointCloud({
   }, [colors, points, visibleDisciplines, highlightedIds, hasFocus, colorMode])
 
   // Fade + swell in on first load
-  useFrame(({ clock }) => {
+  // The canvas only draws on demand, so keep asking for frames until the fade ends.
+  const fadeStart = useRef<number | null>(null)
+  useFrame(({ clock, invalidate }) => {
     if (!matRef.current) return
-    const t = Math.min(clock.elapsedTime / 1.8, 1)
+    if (fadeStart.current === null) fadeStart.current = clock.elapsedTime
+    const t = Math.min((clock.elapsedTime - fadeStart.current) / 1.8, 1)
+    if (t < 1) invalidate()
     const ease = 1 - Math.pow(1 - t, 3)
     matRef.current.opacity = 0.95 * ease
     matRef.current.size = 0.095 * (0.25 + 0.75 * ease)
@@ -503,8 +507,9 @@ function NeighborLines({ from, neighbors: allNeighbors }: { from: VizPoint | nul
 /** Pulsing halo around the selected point. */
 function SelectionPulse({ point }: { point: VizPoint | null }) {
   const ringRef = useRef<THREE.Mesh>(null)
-  useFrame(({ clock }) => {
+  useFrame(({ clock, invalidate }) => {
     if (!ringRef.current) return
+    invalidate() // keeps pulsing while a point is selected
     const t = clock.elapsedTime
     const s = 1 + 0.3 * Math.sin(t * 2.4)
     ringRef.current.scale.setScalar(s)
@@ -556,10 +561,11 @@ function CameraRig({
     }
   }, [goal])
 
-  useFrame((_, delta) => {
+  useFrame(({ invalidate }, delta) => {
     const controls = controlsRef.current
     const dest = desired.current
     if (!controls || !dest) return
+    invalidate() // keep drawing until the camera arrives
 
     const cam = controls.object
     // Exponential ease toward the destination
@@ -591,12 +597,13 @@ const NO_SHIFT: [number, number] = [0, 0]
 function ViewShift({ shift }: { shift: [number, number] }) {
   const { camera, size } = useThree()
   const current = useRef<[number, number]>([...shift])
-  useFrame((_, delta) => {
+  useFrame(({ invalidate }, delta) => {
     const cam = camera as THREE.PerspectiveCamera
     const k = 1 - Math.pow(0.001, delta)
     current.current[0] += (shift[0] - current.current[0]) * k
     current.current[1] += (shift[1] - current.current[1]) * k
     const [x, y] = current.current
+    if (Math.abs(shift[0] - x) > 0.5 || Math.abs(shift[1] - y) > 0.5) invalidate()
     if (Math.abs(x) < 0.5 && Math.abs(y) < 0.5 && shift[0] === 0 && shift[1] === 0) {
       if (cam.view?.enabled) cam.clearViewOffset()
       return
@@ -706,6 +713,10 @@ export default function ScatterPlot3D({
         style={{ background: BG_COLOR, width: '100%', height: '100%' }}
         raycaster={{ params: { Points: { threshold: 0.05 } } } as any}
         gl={{ antialias: false }}
+        // Draw only when something changes (camera moves, data or props change, an
+        // animation asks for a frame). A constantly redrawing scene kept the GPU busy
+        // even when nothing moved, which made the whole browser feel slow.
+        frameloop="demand"
         // The story keeps the GPU budget lower so scrolling stays smooth on big, high-DPI screens
         dpr={storyMode ? [1, 1.5] : [1, 2]}
       >

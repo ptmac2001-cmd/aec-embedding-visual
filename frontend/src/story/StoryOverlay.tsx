@@ -4,7 +4,6 @@ import type { ScoredPoint } from '../lib/staticData'
 import { similarityOfTerms, vectorOfTerm } from '../lib/staticData'
 import { DISCIPLINES, getDisciplineColor, getDisciplineLabel } from '../utils/colors'
 import { AHU_ID, AIR_HANDLER_ID, OFFICE_CHAIRS_ID, STEP, STEPS, TOUR } from './steps'
-import Lenis from 'lenis'
 import Barcode from './Barcode'
 
 /** One scroll section of the story: a step, or one stop of the tour. */
@@ -48,7 +47,6 @@ export default function StoryOverlay(props: StoryOverlayProps) {
   const { step, stop, pointsById, neighbors, onSlot, onSkipToExplorer } = props
   const scroller = useRef<HTMLDivElement>(null)
   const track = useRef<HTMLDivElement>(null)
-  const lenis = useRef<Lenis | null>(null)
   const sections = useRef<(HTMLElement | null)[]>([])
 
   const scrollToSlot = (i: number) => {
@@ -56,28 +54,11 @@ export default function StoryOverlay(props: StoryOverlayProps) {
     if (!el) return
     // Land the section's text just above the middle trigger line
     const offset = -window.innerHeight * (window.innerWidth <= 860 ? 0.62 : 0.3)
-    if (lenis.current) lenis.current.scrollTo(el, { offset, duration: 1 })
-    else el.scrollIntoView({ behavior: 'smooth' })
+    const sc = scroller.current
+    if (!sc) return
+    const top = el.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop + offset
+    sc.scrollTo({ top, behavior: 'smooth' })
   }
-
-  // Smooth the mouse wheel: a notch on a regular mouse jumps ~100px at once,
-  // which reads as stutter over the 3D view. Lenis eases it like a trackpad.
-  useEffect(() => {
-    if (!scroller.current || !track.current) return
-    const l = new Lenis({ wrapper: scroller.current, content: track.current, lerp: 0.14, wheelMultiplier: 0.9 })
-    lenis.current = l
-    let raf = 0
-    const loop = (t: number) => {
-      l.raf(t)
-      raf = requestAnimationFrame(loop)
-    }
-    raf = requestAnimationFrame(loop)
-    return () => {
-      cancelAnimationFrame(raf)
-      l.destroy()
-      lenis.current = null
-    }
-  }, [])
 
   // Focus the scroller so arrow keys, Page Down and Space scroll it natively
   useEffect(() => {
