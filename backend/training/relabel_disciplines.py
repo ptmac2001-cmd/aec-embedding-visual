@@ -3,7 +3,9 @@ Re-assign disciplines in already-exported data, without retraining or
 re-running UMAP.
 
 - Uniclass terms take the discipline of their folder (utils/uniclass_disciplines.csv).
-- Every other term keeps its discipline, with legacy keys renamed
+- IFC terms take the discipline of their IFC schema group (utils/ifc_disciplines.csv).
+- MasterFormat sections take their division's discipline.
+- Every other term keeps its hand-assigned discipline, with legacy keys renamed
   (mep_mechanical -> mechanical, construction_mgmt -> construction, ...).
 - Each cluster's dominant discipline is recomputed from its points.
 
@@ -21,7 +23,8 @@ from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
-from utils.aec_taxonomy import uniclass_discipline
+from training.collect_data import masterformat_section_discipline
+from utils.aec_taxonomy import ifc_discipline, uniclass_discipline
 
 PROJECT_ROOT = Path(__file__).parent.parent.parent
 
@@ -34,9 +37,13 @@ LEGACY_KEYS = {
 
 
 def relabel(term: dict) -> str:
-    if term.get("source") == "uniclass2015":
-        code = term.get("code") or term["id"].removeprefix("uniclass_")
-        return uniclass_discipline(code)
+    source, term_id = term.get("source"), term["id"]
+    if source == "uniclass2015":
+        return uniclass_discipline(term.get("code") or term_id.removeprefix("uniclass_"))
+    if source in ("ifc43", "ifc4_pset"):
+        return ifc_discipline(term_id)
+    if source == "masterformat" and not term_id.startswith("mf_div_"):
+        return masterformat_section_discipline(term_id.removeprefix("mf_").replace("_", " "))
     d = term.get("discipline", "general")
     return LEGACY_KEYS.get(d, d)
 

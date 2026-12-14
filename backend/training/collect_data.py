@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
-from utils.aec_taxonomy import classify_discipline, classify_ifc_entity, uniclass_discipline
+from utils.aec_taxonomy import ifc_discipline, uniclass_discipline
 from training.bsdd import (
     IFC_43_URI,
     UNICLASS_URI,
@@ -77,7 +77,7 @@ def collect_ifc_bsdd_terms() -> list:
             "text": text,
             "description": definition,
             "source": "ifc43",
-            "discipline": classify_ifc_entity(code, definition),
+            "discipline": ifc_discipline(f"ifc_{code.lower()}"),
             "category": "building_element",
             "ifc_entity": code,
             "parent": parent["name"] if parent else None,
@@ -239,7 +239,7 @@ def collect_ifc_pset_terms() -> list[dict]:
             "text": readable,
             "description": pset_data["description"],
             "source": "ifc4_pset",
-            "discipline": classify_discipline(readable + " " + pset_data["description"]),
+            "discipline": ifc_discipline(f"ifc_{pset_name.lower()}"),
             "category": "property_set",
         })
 
@@ -255,7 +255,7 @@ def collect_ifc_pset_terms() -> list[dict]:
                 "text": f"{prop_readable} ({readable.split()[0]})",
                 "description": prop_desc,
                 "source": "ifc4_pset",
-                "discipline": classify_discipline(prop_desc + " " + readable),
+                "discipline": ifc_discipline(f"ifc_{pset_name.lower()}"),
                 "category": "property",
             })
 
@@ -502,6 +502,11 @@ OMNICLASS_TABLES = {
 }
 
 
+def masterformat_section_discipline(section_num: str) -> str:
+    """A MasterFormat section takes its division's discipline ("03 30 00" -> 03)."""
+    return MASTERFORMAT_DIVISIONS[section_num[:2]][1]
+
+
 def collect_classification_terms() -> list[dict]:
     """Collect terms from MasterFormat, UniFormat, and OmniClass."""
     terms = []
@@ -519,7 +524,7 @@ def collect_classification_terms() -> list[dict]:
 
     # MasterFormat sections
     for section_num, (title, description) in MASTERFORMAT_SECTIONS.items():
-        discipline = classify_discipline(f"{title} {description}")
+        discipline = masterformat_section_discipline(section_num)
         terms.append({
             "id": f"mf_{section_num.replace(' ', '_')}",
             "text": title,

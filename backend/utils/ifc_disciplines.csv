@@ -8,7 +8,7 @@ IfcTank,plumbing,
 IfcMedicalDevice,plumbing,Medical gas plant (same as Uniclass piped supply)
 IfcElectricalDomain,electrical,
 IfcPlumbingFireProtectionDomain,plumbing,
-IfcBuildingControlsDomain,mechanical,REVIEW: sensors / controllers / actuators / thermostats as mechanical (same call as Uniclass control products)
+IfcBuildingControlsDomain,mechanical,sensors / controllers / actuators / thermostats as mechanical (same call as Uniclass control products)
 IfcAlarm,electrical,Alarm bells / sirens / pull boxes
 IfcStructuralElementsDomain,structural,
 IfcStructuralAnalysisDomain,structural,
@@ -29,13 +29,13 @@ IfcMember,structural,
 IfcPlate,structural,
 IfcSlab,structural,
 IfcBearing,structural,
-IfcWall,architectural,REVIEW: walls stay architectural even when loadbearing
+IfcWall,architectural,walls stay architectural even when loadbearing
 IfcBuildingElementProxy,general,
 IfcSharedComponentElements,structural,Fasteners and fixing accessories (same call as Uniclass fasteners)
 IfcSharedFacilitiesElements,general,Facility management: assets / occupants / warranties / maintenance
 IfcFurniture,interiors,
 IfcSystemFurnitureElement,interiors,
-IfcSharedBldgServiceElements,mechanical,REVIEW: generic building-services classes and property sets (thermal loads / ports / flow types) as mechanical
+IfcSharedBldgServiceElements,mechanical,generic building-services classes and property sets (thermal loads / ports / flow types) as mechanical
 IfcDistributionChamberElement,civil,Manholes / pits / trenches (same call as Uniclass site drainage)
 IfcDistributionSystem,general,
 IfcDistributionSystem.AIRCONDITIONING,mechanical,
@@ -102,14 +102,14 @@ IfcLinearElement,civil,
 IfcLinearPositioningElement,civil,
 IfcPositioningElement,civil,
 IfcReferent,civil,
-IfcBridge,civil,REVIEW: bridges as civil (structural engineers often design them)
+IfcBridge,civil,bridges as civil (structural engineers often design them)
 IfcBridgePart,civil,
 IfcFacilityPartCommon,civil,Infrastructure facility parts (above / below ground / junction)
 IfcVehicle,civil,
 IfcImpactProtectionDevice,civil,Crash cushions / bumpers
 IfcTransportElement,mechanical,Lifts / escalators / cranes (same call as Uniclass transport systems)
 IfcVibrationDamper,structural,
-IfcElementAssembly,structural,REVIEW: trusses / girders / frames / piers as structural (incl. some rail assemblies)
+IfcElementAssembly,structural,trusses / girders / frames / piers as structural (incl. some rail assemblies)
 IfcBuiltSystem,general,
 IfcBuiltSystem.FENESTRATION,architectural,
 IfcBuiltSystem.OUTERSHELL,architectural,
