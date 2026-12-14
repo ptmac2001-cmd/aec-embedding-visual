@@ -1,6 +1,8 @@
-import { useState, useCallback, useMemo } from 'react'
+import { useState, useCallback, useMemo, useEffect } from 'react'
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 import ScatterPlot3D from './components/viz/ScatterPlot3D'
+import { OVERVIEW_DISTANCE } from './components/viz/scene'
+import type { CameraGoal, ColorMode, LabelMode } from './components/viz/scene'
 import ScatterPlot2D from './components/viz/ScatterPlot2D'
 import ViewToggle from './components/viz/ViewToggle'
 import SearchBar from './components/search/SearchBar'
@@ -9,13 +11,32 @@ import DisciplineFilter from './components/filters/DisciplineFilter'
 import Sidebar from './components/layout/Sidebar'
 import { useEmbeddingData } from './hooks/useEmbeddingData'
 import { useSearch } from './hooks/useSearch'
-import { loadEdges, neighborsOfTerm } from './lib/staticData'
+import { getEmbeddingIndex, loadEdges, neighborsOfTerm } from './lib/staticData'
+import type { ScoredPoint } from './lib/staticData'
+import StoryOverlay from './story/StoryOverlay'
+import { AHU_ID, STEP, TOUR, TOUR_MAX_NEIGHBORS, TOUR_MIN_SIMILARITY } from './story/steps'
 import type { VizPoint } from './types'
 import { DISCIPLINES } from './utils/colors'
 
 const queryClient = new QueryClient()
 
 const ALL_DISCIPLINES = new Set<string>(DISCIPLINES)
+const storyNeighborCache = new Map<string, Promise<ScoredPoint[]>>()
+const OVERVIEW: CameraGoal = { target: [0, 0, 0], distance: OVERVIEW_DISTANCE }
+/** Story steps where the cloud sits behind a 2D explainer and is hidden. */
+const CLOUD_HIDDEN_STEPS: number[] = [STEP.numbers, STEP.similar]
+/** Width below which the story text becomes a bottom sheet (matches index.css). */
+const NARROW = 860
+
+function useWindowWidth() {
+  const [w, setW] = useState(() => window.innerWidth)
+  useEffect(() => {
+    const onResize = () => setW(window.innerWidth)
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+  return w
+}
 
 function EmbeddingExplorer() {
   const [is3D, setIs3D] = useState(true)
@@ -24,7 +45,15 @@ function EmbeddingExplorer() {
   const [visibleDisciplines, setVisibleDisciplines] = useState<Set<string>>(new Set(ALL_DISCIPLINES))
   const [selectedPoint, setSelectedPoint] = useState<VizPoint | null>(null)
   const [neighborPoints, setNeighborPoints] = useState<VizPoint[]>([])
-  const [cameraTarget, setCameraTarget] = useState<[number, number, number] | null>(null)
+  const [cameraGoal, setCameraGoal] = useState<CameraGoal | null>(null)
+  // The story runs first; #explore in the URL starts straight in the explorer
+  const [storyStep, setStoryStep] = useState<number>(() =>
+    window.location.hash === '#explore' ? STEP.explore : STEP.numbers,
+  )
+  const [tourStop, setTourStop] = useState(0)
+  const [storyNeighbors, setStoryNeighbors] = useState<ScoredPoint[]>([])
+  const storyActive = storyStep !== STEP.explore
+  const windowWidth = useWindowWidth()
 
   const dim = is3D ? 3 : 2
   const { points, clusters, gaps, buffers, isLoading, error } = useEmbeddingData(dim as 2 | 3)
@@ -72,7 +101,7 @@ function EmbeddingExplorer() {
     (point: VizPoint | null) => {
       if (!point) return
       setSelectedPoint(point)
-      setCameraTarget([point.x, point.y, point.z ?? 0])
+      setCameraGoal({ target: [point.x, point.y, point.z ?? 0] })
       // True embedding-space nearest neighbors (cosine similarity), mapped
       // back to the centered display coordinates
       neighborsOfTerm(point.id, 10).then((scored) => {
@@ -104,11 +133,11 @@ function EmbeddingExplorer() {
               const queryPoint = { ...data.point, x: cx, y: cy, z: cz }
               setSelectedPoint(queryPoint)
               setNeighborPoints(centeredNeighbors)
-              setCameraTarget([cx, cy, cz])
+              setCameraGoal({ target: [cx, cy, cz] })
             } else {
               setSelectedPoint(data.point)
               setNeighborPoints([])
-              setCameraTarget(null)
+              setCameraGoal(null)
             }
           },
         },
@@ -127,7 +156,107 @@ function EmbeddingExplorer() {
   const handleClosePanel = useCallback(() => {
     setSelectedPoint(null)
     setNeighborPoints([])
-    setCameraTarget(null)
+    setCameraGoal(null)
+  }, [])
+
+  // ---------- Story ----------
+  // Start loading the embedding matrix right away, so the story's numbers and
+  // neighbors are ready before the reader scrolls to them
+  useEffect(() => {
+    if (storyActive) getEmbeddingIndex()
+  }, [storyActive])
+
+  const storyFocusId =
+    storyStep === STEP.place ? AHU_ID : storyStep === STEP.tour ? TOUR[tourStop].id : null
+
+  useEffect(() => {
+    if (!storyFocusId) return
+    let cancelled = false
+    // Each focus is scored once (a full pass over the embedding matrix), then cached
+    let pending = storyNeighborCache.get(storyFocusId)
+    if (!pending) {
+      pending = neighborsOfTerm(storyFocusId, 12)
+      storyNeighborCache.set(storyFocusId, pending)
+    }
+    pending.then((scored) => {
+      if (cancelled) return
+      const kept =
+        storyFocusId === AHU_ID
+          ? scored.slice(0, 6)
+          : scored.filter((n) => n.similarity >= TOUR_MIN_SIMILARITY).slice(0, TOUR_MAX_NEIGHBORS)
+      setStoryNeighbors(kept)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [storyFocusId])
+
+  const storyFocus = storyFocusId ? (pointsById.get(storyFocusId) ?? null) : null
+  const storyNeighborPoints = useMemo(
+    () =>
+      storyFocusId
+        ? storyNeighbors
+            .map((n) => pointsById.get(n.point.id))
+            .filter((p): p is VizPoint => p !== undefined)
+        : [],
+    [storyFocusId, storyNeighbors, pointsById],
+  )
+  const storyHighlighted = useMemo(() => {
+    const ids = new Set<string>()
+    if (storyFocus) ids.add(storyFocus.id)
+    storyNeighborPoints.forEach((n) => ids.add(n.id))
+    return ids
+  }, [storyFocus, storyNeighborPoints])
+
+  const storyGoal: CameraGoal = storyFocus
+    ? {
+        target: [storyFocus.x, storyFocus.y, storyFocus.z ?? 0],
+        distance: storyStep === STEP.place ? 1.3 : 1.6,
+      }
+    : OVERVIEW
+  const storyColorMode: ColorMode =
+    storyStep === STEP.clusters ? 'cluster' : storyStep <= STEP.zoomOut ? 'white' : 'discipline'
+  const storyLabelMode: LabelMode =
+    storyStep === STEP.color
+      ? 'guideStars'
+      : storyStep === STEP.clusters
+        ? 'clusters'
+        : storyFocus
+          ? 'points'
+          : 'none'
+
+  // Push the cloud clear of the story text: right of the column on wide
+  // screens, above the bottom sheet on narrow ones. When zoomed in on a term
+  // (its labels spread around it), also drop it below the card in the top
+  // right, and pull it a little left on mid-size windows so labels fit.
+  const storyZoomedIn = storyStep === STEP.place || storyStep === STEP.tour
+  const storyShift = useMemo<[number, number]>(() => {
+    if (!storyActive) return [0, 0]
+    if (windowWidth <= NARROW) return [0, Math.round(window.innerHeight * 0.18)]
+    if (!storyZoomedIn) return [260, 0]
+    const x = Math.round(260 - Math.max(0, 1300 - windowWidth) * 0.4)
+    return [x, -180]
+  }, [storyActive, windowWidth, storyZoomedIn])
+
+  const enterExplorer = useCallback(() => {
+    setStoryStep(STEP.explore)
+    setTourStop(0)
+    setCameraGoal(OVERVIEW)
+  }, [])
+
+  const handleStorySlot = useCallback((step: number, stop: number) => {
+    setStoryStep(step)
+    setTourStop(stop)
+  }, [])
+
+  const replayStory = useCallback(() => {
+    setSelectedPoint(null)
+    setNeighborPoints([])
+    setShowEdges(false)
+    setVisibleDisciplines(new Set(ALL_DISCIPLINES))
+    setIs3D(true)
+    setStoryStep(STEP.numbers)
+    setTourStop(0)
   }, [])
 
   if (error) {
@@ -146,7 +275,10 @@ function EmbeddingExplorer() {
   return (
     <div className="relative w-full h-full">
       {/* Full-bleed canvas */}
-      <main className="absolute inset-0">
+      <main
+        className="absolute inset-0 transition-opacity duration-1000"
+        style={{ opacity: storyActive && CLOUD_HIDDEN_STEPS.includes(storyStep) ? 0 : 1 }}
+      >
         {buffers && is3D && (
           <ScatterPlot3D
             positions={buffers.positions}
@@ -154,15 +286,19 @@ function EmbeddingExplorer() {
             points={points}
             clusters={clusters}
             edges={edges}
-            showEdges={showEdges}
+            showEdges={showEdges && !storyActive}
             driftEnabled={false}
-            visibleDisciplines={visibleDisciplines}
-            selectedPoint={selectedPoint}
-            neighborPoints={neighborPoints}
-            highlightedIds={highlightedIds}
-            cameraTarget={cameraTarget}
+            visibleDisciplines={storyActive ? ALL_DISCIPLINES : visibleDisciplines}
+            selectedPoint={storyActive ? storyFocus : selectedPoint}
+            neighborPoints={storyActive ? storyNeighborPoints : neighborPoints}
+            highlightedIds={storyActive ? storyHighlighted : highlightedIds}
+            cameraGoal={storyActive ? storyGoal : cameraGoal}
             onHover={() => {}}
-            onClick={handlePointClick}
+            onClick={storyActive ? () => {} : handlePointClick}
+            colorMode={storyActive ? storyColorMode : 'discipline'}
+            labelMode={storyActive ? storyLabelMode : undefined}
+            storyMode={storyActive}
+            viewShift={storyShift}
           />
         )}
 
@@ -191,6 +327,22 @@ function EmbeddingExplorer() {
         )}
       </main>
 
+      {/* The story text needs no 3D data, so it shows while the cloud is still loading */}
+      {storyActive && (
+        <StoryOverlay
+          step={storyStep}
+          stop={tourStop}
+          onSlot={handleStorySlot}
+          onSkipToExplorer={enterExplorer}
+          pointsById={pointsById}
+          neighbors={storyNeighbors}
+          termCount={points.length}
+          clusterCount={clusters.length}
+        />
+      )}
+
+      {!storyActive && (
+      <>
       {/* Floating sidebar */}
       <Sidebar open={sidebarOpen} onToggle={() => setSidebarOpen(!sidebarOpen)}>
         <SearchBar onSearch={handleSearch} isLoading={search.isPending} />
@@ -211,6 +363,12 @@ function EmbeddingExplorer() {
             {points.length.toLocaleString()} terms
           </p>
         )}
+        <button
+          onClick={replayStory}
+          className="text-left text-[12px] text-slate-400 hover:text-white cursor-pointer transition-colors border-t border-white/10 pt-3"
+        >
+          ↺ Replay the story: how embeddings work
+        </button>
       </Sidebar>
 
       {/* Top-right controls */}
@@ -233,6 +391,8 @@ function EmbeddingExplorer() {
         <div>Click — show neighbors</div>
         <div>Double-click — zoom to point</div>
       </div>
+      </>
+      )}
     </div>
   )
 }

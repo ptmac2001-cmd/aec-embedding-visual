@@ -32,8 +32,17 @@ async function fetchBuffer(path: string): Promise<ArrayBuffer> {
   return res.arrayBuffer()
 }
 
+const pointsPromises = new Map<number, Promise<VizPoint[]>>()
+
+/** Points for the 2D or 3D map, fetched and parsed once (the view and the embedding index share them). */
 export function loadPoints(dim: 2 | 3): Promise<VizPoint[]> {
-  return fetchJson<VizPoint[]>(`${import.meta.env.BASE_URL}data/umap_${dim}d.json`)
+  let p = pointsPromises.get(dim)
+  if (!p) {
+    p = fetchJson<VizPoint[]>(`${import.meta.env.BASE_URL}data/umap_${dim}d.json`)
+    p.catch(() => pointsPromises.delete(dim))
+    pointsPromises.set(dim, p)
+  }
+  return p
 }
 
 export function loadClusters(): Promise<ClusterInfo[]> {
@@ -145,4 +154,26 @@ export async function neighborsOfVector(vector: Float32Array, k = 10): Promise<S
     point: index.points3d[i],
     similarity: scores[i],
   }))
+}
+
+/** The full (dequantized) embedding of an existing term, or null if unknown. */
+export async function vectorOfTerm(termId: string): Promise<Float32Array | null> {
+  const index = await getEmbeddingIndex()
+  const row = index.rowById.get(termId)
+  return row === undefined ? null : rowVector(index, row)
+}
+
+/** Cosine similarity between two existing terms (rows are unit-normalized). */
+export async function similarityOfTerms(a: string, b: string): Promise<number | null> {
+  const [va, vb] = await Promise.all([vectorOfTerm(a), vectorOfTerm(b)])
+  if (!va || !vb) return null
+  let dot = 0
+  let na = 0
+  let nb = 0
+  for (let j = 0; j < va.length; j++) {
+    dot += va[j] * vb[j]
+    na += va[j] * va[j]
+    nb += vb[j] * vb[j]
+  }
+  return dot / Math.sqrt(na * nb)
 }
