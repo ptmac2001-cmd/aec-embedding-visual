@@ -226,11 +226,17 @@ function EmbeddingExplorer() {
           : 'none'
 
   // Push the cloud clear of the story text: right of the column on wide
-  // screens, above the bottom sheet on narrow ones
-  const storyShift = useMemo<[number, number]>(
-    () => (!storyActive ? [0, 0] : windowWidth > NARROW ? [260, 0] : [0, Math.round(window.innerHeight * 0.18)]),
-    [storyActive, windowWidth],
-  )
+  // screens, above the bottom sheet on narrow ones. When zoomed in on a term
+  // (its labels spread around it), also drop it below the card in the top
+  // right, and pull it a little left on mid-size windows so labels fit.
+  const storyZoomedIn = storyStep === STEP.place || storyStep === STEP.tour
+  const storyShift = useMemo<[number, number]>(() => {
+    if (!storyActive) return [0, 0]
+    if (windowWidth <= NARROW) return [0, Math.round(window.innerHeight * 0.18)]
+    if (!storyZoomedIn) return [260, 0]
+    const x = Math.round(260 - Math.max(0, 1300 - windowWidth) * 0.4)
+    return [x, -180]
+  }, [storyActive, windowWidth, storyZoomedIn])
 
   const enterExplorer = useCallback(() => {
     setStoryStep(STEP.explore)
