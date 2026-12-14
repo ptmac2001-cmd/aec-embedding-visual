@@ -17,6 +17,8 @@ export interface ClusterInfo {
   centroid_z?: number
   size: number
   top_terms: string[]
+  /** Most common discipline among the cluster's terms */
+  discipline: string
 }
 
 export interface GapRegion {
