@@ -386,9 +386,20 @@ function LandmarkLabels({ points }: { points: VizPoint[] }) {
   )
 }
 
-function NeighborLines({ from, neighbors }: { from: VizPoint | null; neighbors: VizPoint[] }) {
+/**
+ * Neighbor lines longer than this (world units) are not drawn. Squashing 384
+ * dimensions into 3 keeps most nearest neighbors close (half within 0.1) but
+ * flings about 1 in 8 across the map; those stay in the neighbor list only.
+ */
+const MAX_NEIGHBOR_LINE = 1.0
+
+function NeighborLines({ from, neighbors: allNeighbors }: { from: VizPoint | null; neighbors: VizPoint[] }) {
   const geometry = useMemo(() => {
-    if (!from || neighbors.length === 0) return null
+    if (!from) return null
+    const neighbors = allNeighbors.filter(
+      (n) => Math.hypot(n.x - from.x, n.y - from.y, (n.z ?? 0) - (from.z ?? 0)) <= MAX_NEIGHBOR_LINE,
+    )
+    if (neighbors.length === 0) return null
     const pos = new Float32Array(neighbors.length * 6)
     const col = new Float32Array(neighbors.length * 6)
     for (let i = 0; i < neighbors.length; i++) {
@@ -412,7 +423,7 @@ function NeighborLines({ from, neighbors }: { from: VizPoint | null; neighbors: 
     geom.setAttribute('position', new THREE.BufferAttribute(pos, 3))
     geom.setAttribute('color', new THREE.BufferAttribute(col, 3))
     return geom
-  }, [from, neighbors])
+  }, [from, allNeighbors])
 
   if (!geometry) return null
 
