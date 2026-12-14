@@ -29,10 +29,20 @@ export default function Sidebar({ open, onToggle, children }: SidebarProps) {
             <h1 className="font-display text-white font-semibold text-xl tracking-tight leading-none">
               AEC&nbsp;Constellation
             </h1>
-            <p className="text-[11px] text-slate-400 mt-1.5 leading-snug">
-              16,803 industry concepts mapped by a fine-tuned embedding model — every star a term,
-              every filament an ontology link.
-            </p>
+            <ul className="text-[12px] text-slate-300 mt-3 leading-snug space-y-1.5">
+              <li>
+                <span className="text-white font-medium">Each point is an AEC term</span> — 16,803 of
+                them.
+              </li>
+              <li>
+                <span className="text-white font-medium">Closer means more similar</span> in meaning,
+                as judged by an AEC-trained model.
+              </li>
+              <li>
+                <span className="text-white font-medium">Color is discipline.</span> Click a point to
+                see its closest terms.
+              </li>
+            </ul>
           </div>
           <button
             onClick={onToggle}
