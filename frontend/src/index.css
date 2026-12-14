@@ -129,3 +129,203 @@ body {
   border: 1.5px solid #ffffff;
   flex-shrink: 0;
 }
+
+/* ---------- Scrollytelling story ---------- */
+.story-root {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+}
+.story-root button {
+  pointer-events: auto;
+}
+.story-col {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 520px;
+  background: linear-gradient(90deg, rgba(5, 6, 14, 0.96) 70%, rgba(5, 6, 14, 0));
+}
+.story-brand {
+  position: absolute;
+  left: 64px;
+  top: 30px;
+  font-size: 15px;
+  color: #8f9abb;
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+}
+.story-rail {
+  position: absolute;
+  left: 36px;
+  top: 150px;
+  bottom: 150px;
+  width: 2px;
+  background: rgba(255, 255, 255, 0.08);
+}
+.story-dot {
+  position: absolute;
+  left: -5px;
+  width: 12px;
+  height: 12px;
+  margin-top: -6px;
+  border-radius: 9999px;
+  background: #1b2034;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+.story-dot--done {
+  background: #5a6488;
+}
+.story-dot--on {
+  background: #fff;
+  box-shadow: 0 0 12px #fff;
+}
+.story-ghost {
+  position: absolute;
+  left: 64px;
+  width: 400px;
+  color: #4d5674;
+  font-size: 15px;
+  line-height: 1.45;
+}
+.story-ghost--prev {
+  top: 96px;
+  max-height: 72px;
+  overflow: hidden;
+  opacity: 0.55;
+  mask-image: linear-gradient(0deg, #000, transparent);
+}
+.story-ghost--next {
+  bottom: 56px;
+}
+.story-card {
+  position: absolute;
+  left: 64px;
+  top: 230px;
+  width: 410px;
+  animation: story-in 0.6s ease both;
+}
+@keyframes story-in {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+.story-kicker {
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #7d89b0;
+  margin-bottom: 12px;
+}
+.story-title {
+  font-size: 34px;
+  line-height: 1.12;
+  margin: 0 0 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #fff;
+}
+.story-p {
+  font-size: 17px;
+  line-height: 1.55;
+  color: #c3cade;
+  margin: 0 0 14px;
+}
+.story-p em {
+  color: #fff;
+  font-style: normal;
+  font-weight: 600;
+}
+.story-hint {
+  position: absolute;
+  left: 64px;
+  bottom: 22px;
+  font-size: 12px;
+  color: #5a6488;
+}
+.story-visual {
+  position: absolute;
+  left: 600px;
+  right: 80px;
+  top: 50%;
+  transform: translateY(-50%);
+  max-width: 900px;
+  animation: story-in 0.6s ease both;
+}
+.story-side {
+  position: absolute;
+  top: 24px;
+  right: 24px;
+  width: 360px;
+  padding: 16px 18px;
+  animation: story-in 0.6s ease both;
+}
+.story-legend {
+  position: absolute;
+  left: 560px;
+  right: 24px;
+  bottom: 24px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* Narrow screens: the text becomes a bottom sheet over the cloud */
+@media (max-width: 860px) {
+  .story-col {
+    inset: auto 0 0 0;
+    width: auto;
+    height: 58%;
+    background: linear-gradient(0deg, rgba(5, 6, 14, 0.97) 72%, rgba(5, 6, 14, 0));
+  }
+  .story-brand {
+    position: fixed;
+    left: 16px;
+    top: 14px;
+    font-size: 13px;
+  }
+  .story-rail,
+  .story-ghost,
+  .story-legend,
+  .story-brand-sub,
+  .story-footnote,
+  .story-side--desktop,
+  .story-side-list {
+    display: none;
+  }
+  .story-card {
+    left: 20px;
+    right: 20px;
+    top: auto;
+    bottom: 44px;
+    width: auto;
+  }
+  .story-title {
+    font-size: 24px;
+    margin-bottom: 10px;
+  }
+  .story-p {
+    font-size: 15px;
+    margin-bottom: 8px;
+  }
+  .story-hint {
+    left: 20px;
+    bottom: 14px;
+  }
+  .story-visual {
+    left: 16px;
+    right: 16px;
+    top: 64px;
+    transform: none;
+  }
+  .story-side {
+    top: 56px;
+    left: 16px;
+    right: 16px;
+    width: auto;
+  }
+}

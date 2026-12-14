@@ -1,5 +1,5 @@
 import { useMemo, useState, useCallback, useRef, useEffect } from 'react'
-import { Canvas, useFrame } from '@react-three/fiber'
+import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { OrbitControls, Html, Billboard, Stars } from '@react-three/drei'
 import { EffectComposer, Bloom } from '@react-three/postprocessing'
 import type { OrbitControls as OrbitControlsType } from 'three-stdlib'
@@ -8,10 +8,21 @@ import type { VizPoint, ClusterInfo } from '../../types'
 import { getDisciplineColor, getDisciplineLabel, hexToRgb } from '../../utils/colors'
 import { glowTexture } from '../../lib/glowTexture'
 import { GUIDE_STAR_IDS } from '../../lib/guideStars'
+import { START_CAMERA } from './scene'
+import type { CameraGoal, ColorMode, LabelMode } from './scene'
 
 const BG_COLOR = '#05060e'
-// Close enough that the whole cloud fills the view
-const START_CAMERA: [number, number, number] = [11, 8, 5.5]
+const WHITE: [number, number, number] = [0.78, 0.83, 1]
+const NOISE_GREY: [number, number, number] = [0.3, 0.33, 0.42]
+
+function clusterColor(cluster: number): [number, number, number] {
+  if (cluster < 0) return NOISE_GREY
+  // Spread cluster ids around the hue wheel with a cheap integer hash
+  let h = Math.imul(cluster ^ 0x9e3779b9, 0x85ebca6b)
+  h ^= h >>> 13
+  const c = new THREE.Color().setHSL(((h >>> 0) % 360) / 360, 0.85, 0.62)
+  return [c.r, c.g, c.b]
+}
 
 /**
  * Of the points under the cursor, the one nearest the cursor ray — not the
@@ -34,6 +45,7 @@ interface PointCloudProps {
   onClick: (point: VizPoint | null) => void
   onDoubleClick?: (point: VizPoint) => void
   highlightedIds: Set<string>
+  colorMode: ColorMode
 }
 
 function PointCloud({
@@ -45,6 +57,7 @@ function PointCloud({
   onClick,
   onDoubleClick,
   highlightedIds,
+  colorMode,
 }: PointCloudProps) {
   const matRef = useRef<THREE.PointsMaterial>(null)
   const hasFocus = highlightedIds.size > 0
@@ -57,12 +70,19 @@ function PointCloud({
       // Additive blending: color intensity IS visibility
       let k = visible ? 0.75 : 0.02
       if (hasFocus) k = highlighted ? 1.5 : k * 0.22
-      c[i * 3] = colors[i * 3] * k
-      c[i * 3 + 1] = colors[i * 3 + 1] * k
-      c[i * 3 + 2] = colors[i * 3 + 2] * k
+      let base: ArrayLike<number> = [colors[i * 3], colors[i * 3 + 1], colors[i * 3 + 2]]
+      if (colorMode === 'white' && !highlighted) {
+        base = WHITE
+        k *= 0.7
+      } else if (colorMode === 'cluster') {
+        base = clusterColor(points[i].cluster)
+      }
+      c[i * 3] = base[0] * k
+      c[i * 3 + 1] = base[1] * k
+      c[i * 3 + 2] = base[2] * k
     }
     return c
-  }, [colors, points, visibleDisciplines, highlightedIds, hasFocus])
+  }, [colors, points, visibleDisciplines, highlightedIds, hasFocus, colorMode])
 
   // Fade + swell in on first load
   useFrame(({ clock }) => {
@@ -339,6 +359,23 @@ function GuideStarLabels({ points, visibleDisciplines }: { points: VizPoint[]; v
       (p): p is VizPoint => p !== undefined && visibleDisciplines.has(p.discipline),
     )
   }, [points, visibleDisciplines])
+  return <PointLabels labeled={guideStars} />
+}
+
+/**
+ * Labels a list of points at their own positions, in priority order. When two
+ * labels would overlap on screen, the later one is hidden, or with `stack`,
+ * nudged up or down until it fits (for tight neighborhoods where every label matters).
+ */
+function PointLabels({
+  labeled: guideStars,
+  closeFade = true,
+  stack = false,
+}: {
+  labeled: VizPoint[]
+  closeFade?: boolean
+  stack?: boolean
+}) {
   const worldPositions = useMemo(
     () => guideStars.map((p) => new THREE.Vector3(p.x, p.y, p.z ?? 0)),
     [guideStars],
@@ -353,7 +390,7 @@ function GuideStarLabels({ points, visibleDisciplines }: { points: VizPoint[]; v
       const el = refs.current[i]
       if (!el) continue
       const d = camera.position.distanceTo(worldPositions[i])
-      let opacity = d < 3 ? Math.max(0, (d - 1.2) / 1.8) : 1
+      let opacity = closeFade && d < 3 ? Math.max(0, (d - 1.2) / 1.8) : 1
       if (opacity > 0) {
         projected.copy(worldPositions[i]).project(camera)
         if (projected.z > 1) {
@@ -362,8 +399,24 @@ function GuideStarLabels({ points, visibleDisciplines }: { points: VizPoint[]; v
           const x = (projected.x * 0.5 + 0.5) * size.width
           const y = (-projected.y * 0.5 + 0.5) * size.height
           const hw = halfWidths[i]
-          if (placed.some((p) => Math.abs(p.x - x) < p.hw + hw && Math.abs(p.y - y) < 26)) opacity = 0
-          else placed.push({ x, y, hw })
+          const hits = (yy: number) => placed.some((p) => Math.abs(p.x - x) < p.hw + hw && Math.abs(p.y - yy) < 22)
+          let dy = 0
+          if (hits(y)) {
+            dy = NaN
+            if (stack) {
+              for (const off of [22, -22, 44, -44, 66, -66, 88, -88, 110, -110]) {
+                if (!hits(y + off)) {
+                  dy = off
+                  break
+                }
+              }
+            }
+          }
+          if (Number.isNaN(dy)) opacity = 0
+          else {
+            placed.push({ x, y: y + dy, hw })
+            el.style.transform = `translate(-5px, calc(-50% + ${dy}px))`
+          }
         }
       }
       el.style.opacity = String(opacity)
@@ -480,26 +533,28 @@ function SelectionPulse({ point }: { point: VizPoint | null }) {
 /** Eased camera flight: smoothly moves the orbit target (and camera) to a destination. */
 function CameraRig({
   controlsRef,
-  target,
+  goal,
 }: {
   controlsRef: React.RefObject<OrbitControlsType | null>
-  target: [number, number, number] | null
+  goal: CameraGoal | null
 }) {
   const desired = useRef<THREE.Vector3 | null>(null)
+  const desiredDistance = useRef<number | undefined>(undefined)
   const lastKey = useRef<string | null>(null)
 
   useEffect(() => {
-    if (!target) {
+    if (!goal) {
       desired.current = null
       lastKey.current = null
       return
     }
-    const key = target.join(',')
+    const key = `${goal.target.join(',')}@${goal.distance ?? ''}`
     if (key !== lastKey.current) {
       lastKey.current = key
-      desired.current = new THREE.Vector3(target[0], target[1], target[2])
+      desired.current = new THREE.Vector3(...goal.target)
+      desiredDistance.current = goal.distance
     }
-  }, [target])
+  }, [goal])
 
   useFrame((_, delta) => {
     const controls = controlsRef.current
@@ -517,11 +572,36 @@ function CameraRig({
     dir.normalize()
     const targetPos = new THREE.Vector3()
       .copy(dest)
-      .addScaledVector(dir, THREE.MathUtils.clamp(dist, 4, 8))
+      .addScaledVector(dir, desiredDistance.current ?? THREE.MathUtils.clamp(dist, 4, 8))
     cam.position.lerp(targetPos, alpha * 0.9)
 
-    if (controls.target.distanceTo(dest) < 0.02) desired.current = null
+    if (controls.target.distanceTo(dest) < 0.02 && cam.position.distanceTo(targetPos) < 0.05) desired.current = null
     controls.update()
+  })
+  return null
+}
+
+/**
+ * Shifts the rendered scene by `shift` CSS pixels (eased): positive x moves it
+ * right, positive y moves it up. Lets the cloud clear the story text without
+ * resizing the canvas.
+ */
+const NO_SHIFT: [number, number] = [0, 0]
+
+function ViewShift({ shift }: { shift: [number, number] }) {
+  const { camera, size } = useThree()
+  const current = useRef<[number, number]>([...shift])
+  useFrame((_, delta) => {
+    const cam = camera as THREE.PerspectiveCamera
+    const k = 1 - Math.pow(0.001, delta)
+    current.current[0] += (shift[0] - current.current[0]) * k
+    current.current[1] += (shift[1] - current.current[1]) * k
+    const [x, y] = current.current
+    if (Math.abs(x) < 0.5 && Math.abs(y) < 0.5 && shift[0] === 0 && shift[1] === 0) {
+      if (cam.view?.enabled) cam.clearViewOffset()
+      return
+    }
+    cam.setViewOffset(size.width, size.height, -x, y, size.width, size.height)
   })
   return null
 }
@@ -538,9 +618,16 @@ interface ScatterPlot3DProps {
   selectedPoint: VizPoint | null
   neighborPoints: VizPoint[]
   highlightedIds: Set<string>
-  cameraTarget: [number, number, number] | null
+  cameraGoal: CameraGoal | null
   onHover: (point: VizPoint | null) => void
   onClick: (point: VizPoint | null) => void
+  colorMode?: ColorMode
+  /** Defaults to guide stars, or cluster names when `showEdges` is on. */
+  labelMode?: LabelMode
+  /** Story mode: wheel scrolling belongs to the story, and the reset button is hidden. */
+  storyMode?: boolean
+  /** Pixels to push the cloud right and up (to clear the story text). */
+  viewShift?: [number, number]
 }
 
 export default function ScatterPlot3D({
@@ -555,10 +642,19 @@ export default function ScatterPlot3D({
   selectedPoint,
   neighborPoints,
   highlightedIds,
-  cameraTarget,
+  cameraGoal,
   onHover,
   onClick,
+  colorMode = 'discipline',
+  labelMode,
+  storyMode = false,
+  viewShift = NO_SHIFT,
 }: ScatterPlot3DProps) {
+  const labels: LabelMode = labelMode ?? (showEdges ? 'clusters' : 'guideStars')
+  const pointLabels = useMemo(
+    () => (selectedPoint ? [selectedPoint, ...neighborPoints] : []),
+    [selectedPoint, neighborPoints],
+  )
   const [hoveredPoint, setHoveredPoint] = useState<VizPoint | null>(null)
   const [idle, setIdle] = useState(true)
   const idleTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -600,12 +696,11 @@ export default function ScatterPlot3D({
 
   return (
     <div className="w-full h-full relative">
-      <button
-        onClick={handleResetView}
-        className="absolute top-14 right-4 z-10 glass-chip"
-      >
-        Reset View
-      </button>
+      {!storyMode && (
+        <button onClick={handleResetView} className="absolute top-14 right-4 z-10 glass-chip">
+          Reset View
+        </button>
+      )}
       <Canvas
         camera={{ position: START_CAMERA, fov: 50, near: 0.01, far: 500 }}
         style={{ background: BG_COLOR, width: '100%', height: '100%' }}
@@ -626,12 +721,14 @@ export default function ScatterPlot3D({
           minDistance={0.5}
           maxDistance={150}
           screenSpacePanning
+          enableZoom={!storyMode}
           autoRotate={drifting}
           autoRotateSpeed={0.35}
           onStart={handleInteractionStart}
         />
 
-        <CameraRig controlsRef={controlsRef} target={cameraTarget} />
+        <CameraRig controlsRef={controlsRef} goal={cameraGoal} />
+        <ViewShift shift={viewShift} />
 
         {edges && showEdges && (
           <ConstellationEdges
@@ -663,6 +760,7 @@ export default function ScatterPlot3D({
             controls.update()
           }}
           highlightedIds={highlightedIds}
+          colorMode={colorMode}
         />
 
         {edges && showEdges && (
@@ -673,9 +771,12 @@ export default function ScatterPlot3D({
             edges={edges}
           />
         )}
-        {showEdges ? <ClusterLabels clusters={clusters} visibleDisciplines={visibleDisciplines} /> : <GuideStarLabels points={points} visibleDisciplines={visibleDisciplines} />}
+        {labels === 'clusters' && <ClusterLabels clusters={clusters} visibleDisciplines={visibleDisciplines} />}
+        {labels === 'guideStars' && <GuideStarLabels points={points} visibleDisciplines={visibleDisciplines} />}
+        {labels === 'points' && <PointLabels labeled={pointLabels} closeFade={false} stack />}
         <NeighborLines from={selectedPoint} neighbors={neighborPoints} />
-        <SelectionPulse point={selectedPoint} />
+        {/* The halo is too big for the story's close-up shots */}
+        {!storyMode && <SelectionPulse point={selectedPoint} />}
 
         <EffectComposer>
           <Bloom

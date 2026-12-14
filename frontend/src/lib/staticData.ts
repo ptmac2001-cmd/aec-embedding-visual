@@ -146,3 +146,25 @@ export async function neighborsOfVector(vector: Float32Array, k = 10): Promise<S
     similarity: scores[i],
   }))
 }
+
+/** The full (dequantized) embedding of an existing term, or null if unknown. */
+export async function vectorOfTerm(termId: string): Promise<Float32Array | null> {
+  const index = await getEmbeddingIndex()
+  const row = index.rowById.get(termId)
+  return row === undefined ? null : rowVector(index, row)
+}
+
+/** Cosine similarity between two existing terms (rows are unit-normalized). */
+export async function similarityOfTerms(a: string, b: string): Promise<number | null> {
+  const [va, vb] = await Promise.all([vectorOfTerm(a), vectorOfTerm(b)])
+  if (!va || !vb) return null
+  let dot = 0
+  let na = 0
+  let nb = 0
+  for (let j = 0; j < va.length; j++) {
+    dot += va[j] * vb[j]
+    na += va[j] * va[j]
+    nb += vb[j] * vb[j]
+  }
+  return dot / Math.sqrt(na * nb)
+}
