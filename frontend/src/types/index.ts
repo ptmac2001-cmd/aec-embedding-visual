@@ -42,13 +42,14 @@ export interface VizSearchResponse {
 }
 
 export type Discipline =
-  | 'structural'
   | 'architectural'
-  | 'mep_mechanical'
-  | 'mep_electrical'
-  | 'mep_plumbing'
+  | 'interiors'
+  | 'structural'
+  | 'mechanical'
+  | 'electrical'
+  | 'plumbing'
   | 'civil'
-  | 'construction_mgmt'
+  | 'construction'
   | 'bim_digital'
   | 'general'
   | 'query'

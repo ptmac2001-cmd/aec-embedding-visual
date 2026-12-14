@@ -11,20 +11,11 @@ import { useEmbeddingData } from './hooks/useEmbeddingData'
 import { useSearch } from './hooks/useSearch'
 import { loadEdges, neighborsOfTerm } from './lib/staticData'
 import type { VizPoint } from './types'
+import { DISCIPLINES } from './utils/colors'
 
 const queryClient = new QueryClient()
 
-const ALL_DISCIPLINES = new Set([
-  'structural',
-  'architectural',
-  'mep_mechanical',
-  'mep_electrical',
-  'mep_plumbing',
-  'civil',
-  'construction_mgmt',
-  'bim_digital',
-  'general',
-])
+const ALL_DISCIPLINES = new Set<string>(DISCIPLINES)
 
 function EmbeddingExplorer() {
   const [is3D, setIs3D] = useState(true)

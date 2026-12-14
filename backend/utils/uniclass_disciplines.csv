@@ -1,0 +1,145 @@
+prefix,discipline,note
+ac,general,Activities: what people do in buildings
+ac_05,construction,
+ac_10,construction,
+ac_15,construction,
+ac_32,civil,
+ac_50,civil,
+ac_55,plumbing,
+ac_60,mechanical,
+ac_65,mechanical,
+ac_70,electrical,
+ac_75,electrical,
+co,architectural,Complexes: facility types
+co_32,civil,
+co_50,civil,
+co_55,civil,Water works and pumping stations treated as civil infrastructure
+co_60,mechanical,
+co_65,mechanical,
+co_70,electrical,
+co_75,electrical,
+co_80,civil,
+en,architectural,Entities: building types
+en_32,civil,
+en_50,civil,
+en_55,civil,Water works and pumping stations treated as civil infrastructure
+en_60,mechanical,
+en_65,mechanical,
+en_70,electrical,
+en_75,electrical,
+en_80,civil,
+sl,architectural,Spaces and locations
+sl_32,civil,
+sl_50,civil,
+sl_55,plumbing,
+sl_60,mechanical,
+sl_70,electrical,
+sl_75,electrical,
+sl_80,civil,
+ef,architectural,Elements and functions
+ef_15,civil,
+ef_20,structural,
+ef_37,civil,
+ef_40,interiors,FF&E
+ef_45,civil,
+ef_50,plumbing,
+ef_55,plumbing,
+ef_60,mechanical,
+ef_65,mechanical,
+ef_70,electrical,
+ef_75,electrical,
+ef_80,mechanical,
+fi,construction,Forms of information
+fi_30,bim_digital,
+fi_60,bim_digital,
+pm,construction,Project management information
+ro,general,roles are people (architect / site manager) not a discipline
+te,construction,Construction tools and plant
+zz,bim_digital,CAD conventions
+ss,general,Table root
+ss_15,civil,
+ss_15_30,general,remediation + repair + renovation is mixed
+ss_15_95,construction,Temporary works
+ss_20,structural,
+ss_25,architectural,
+ss_25_11,structural,monolithic (concrete / masonry) wall structures
+ss_25_12,structural,panel wall structures
+ss_25_13,structural,unit (masonry) wall structures
+ss_25_14,civil,Fences
+ss_25_16,civil,Traffic barriers
+ss_25_17,civil,Dams and levees
+ss_30,architectural,
+ss_30_10,structural,
+ss_30_12,structural,
+ss_30_14,civil,Paving
+ss_30_16,structural,Bridge decks
+ss_30_34,civil,
+ss_30_45,civil,
+ss_30_75,plumbing,Roof and floor drainage
+ss_32,architectural,
+ss_35,architectural,
+ss_37,civil,
+ss_37_14,general,Chutes
+ss_40,interiors,FF&E and general finishing systems
+ss_45,civil,Landscape
+ss_50,plumbing,
+ss_50_35,civil,Below-ground and site drainage
+ss_50_70,civil,
+ss_50_75,civil,
+ss_50_80,civil,
+ss_55,plumbing,piped supply incl. gas / fuel oil / compressed air
+ss_60,mechanical,
+ss_65,mechanical,
+ss_70,electrical,
+ss_75,electrical,comms / security / fire alarm / controls as electrical
+ss_80,mechanical,lifts / escalators / conveyors / cranes as mechanical
+ss_80_10,civil,Cable cars
+ss_80_70,civil,Track
+ss_80_90,civil,Vehicle access
+ss_85,mechanical,
+ss_90,general,Soft facility management
+pr,general,"Table root and mixed services headers (Pr_60 to Pr_75) stay general"
+pr_15,civil,Earth / fill / geotextiles
+pr_20,structural,
+pr_20_29,structural,fasteners (nails / screws / anchors) as structural
+pr_20_93,structural,blocks and stones as structural
+pr_25,architectural,
+pr_30,architectural,
+pr_35,architectural,
+pr_40,interiors,FF&E: furniture / signage / artworks / equipment
+pr_40_20,plumbing,Sanitary fittings
+pr_45,civil,Landscape
+pr_50,general,
+pr_60_45,plumbing,
+pr_60_50,plumbing,
+pr_60_55,plumbing,
+pr_60_60,mechanical,
+pr_60_65,mechanical,
+pr_60_70,electrical,
+pr_60_75,electrical,
+pr_65_12,general,Chutes
+pr_65_50,plumbing,Gutters
+pr_65_52,plumbing,pipes / pumps / valves also serve HVAC
+pr_65_53,plumbing,
+pr_65_54,plumbing,
+pr_65_55,plumbing,
+pr_65_57,mechanical,Filters
+pr_65_65,mechanical,
+pr_65_67,mechanical,
+pr_65_70,electrical,
+pr_65_72,electrical,
+pr_65_80,mechanical,Conveyors and cranes
+pr_70_50,general,Waste compactors
+pr_70_55,plumbing,
+pr_70_60,mechanical,
+pr_70_65,mechanical,
+pr_70_70,electrical,
+pr_70_75,electrical,
+pr_75_30,architectural,Door closers and operators
+pr_75_50,mechanical,sensors and control panels as mechanical
+pr_75_51,electrical,
+pr_75_70,electrical,
+pr_75_75,electrical,
+pr_80,general,meters / gauges / supports / containment are mixed
+pr_85,mechanical,
+pr_90,general,

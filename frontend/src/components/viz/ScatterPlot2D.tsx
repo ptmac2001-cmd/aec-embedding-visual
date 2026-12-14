@@ -3,7 +3,7 @@ import { Canvas } from '@react-three/fiber'
 import { MapControls, Html } from '@react-three/drei'
 import * as THREE from 'three'
 import type { VizPoint, ClusterInfo, GapRegion } from '../../types'
-import { getDisciplineColor } from '../../utils/colors'
+import { getDisciplineColor, getDisciplineLabel } from '../../utils/colors'
 import { glowTexture } from '../../lib/glowTexture'
 
 const BG_COLOR = '#05060e'
@@ -99,7 +99,7 @@ function PointCloud2D({
                 className="inline-block w-2 h-2 rounded-full mr-1"
                 style={{ backgroundColor: getDisciplineColor(hoveredPoint.discipline) }}
               />
-              {hoveredPoint.discipline}
+              {getDisciplineLabel(hoveredPoint.discipline)}
             </div>
             {hoveredPoint.cluster >= 0 && clusterNames.has(hoveredPoint.cluster) && (
               <div className="text-slate-500 text-[11px] mt-0.5">

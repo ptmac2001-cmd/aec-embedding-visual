@@ -5,7 +5,7 @@ import { EffectComposer, Bloom } from '@react-three/postprocessing'
 import type { OrbitControls as OrbitControlsType } from 'three-stdlib'
 import * as THREE from 'three'
 import type { VizPoint, ClusterInfo } from '../../types'
-import { getDisciplineColor, hexToRgb } from '../../utils/colors'
+import { getDisciplineColor, getDisciplineLabel, hexToRgb } from '../../utils/colors'
 import { glowTexture } from '../../lib/glowTexture'
 
 const BG_COLOR = '#05060e'
@@ -592,7 +592,7 @@ export default function ScatterPlot3D({
                   className="inline-block w-2 h-2 rounded-full mr-1"
                   style={{ backgroundColor: getDisciplineColor(hoveredPoint.discipline) }}
                 />
-                {hoveredPoint.discipline} | {hoveredPoint.source}
+                {getDisciplineLabel(hoveredPoint.discipline)} | {hoveredPoint.source}
               </div>
               {hoveredPoint.cluster >= 0 && clusterNames.has(hoveredPoint.cluster) && (
                 <div className="text-slate-500 text-[11px] mt-0.5">
