@@ -1,5 +1,5 @@
 import type { VizPoint } from '../../types'
-import { getDisciplineColor } from '../../utils/colors'
+import { getDisciplineColor, getDisciplineLabel } from '../../utils/colors'
 
 interface NeighborPanelProps {
   selectedPoint: VizPoint | null
@@ -33,7 +33,7 @@ export default function NeighborPanel({
               className="w-2 h-2 rounded-full inline-block"
               style={{ backgroundColor: color, boxShadow: `0 0 6px ${color}` }}
             />
-            <span className="text-slate-400 text-[11px]">{selectedPoint.discipline}</span>
+            <span className="text-slate-400 text-[11px]">{getDisciplineLabel(selectedPoint.discipline)}</span>
             <span className="text-slate-600 text-[11px]">·</span>
             <span className="text-slate-400 text-[11px]">{selectedPoint.source}</span>
           </div>

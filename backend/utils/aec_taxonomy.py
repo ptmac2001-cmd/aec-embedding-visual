@@ -1,5 +1,8 @@
 """AEC discipline classification based on keyword matching and ontology hierarchy."""
 
+import csv
+from functools import lru_cache
+from pathlib import Path
 from typing import Dict, List
 
 DISCIPLINE_KEYWORDS: Dict[str, List[str]] = {
@@ -22,7 +25,7 @@ DISCIPLINE_KEYWORDS: Dict[str, List[str]] = {
         "membrane", "insulation", "vapor barrier", "air barrier", "skylight",
         "canopy", "awning", "louver", "shutter", "screen", "railing",
     ],
-    "mep_mechanical": [
+    "mechanical": [
         "hvac", "heating", "ventilation", "air conditioning", "ductwork", "duct",
         "diffuser", "grille", "register", "damper", "vav", "ahu",
         "air handling unit", "chiller", "boiler", "furnace", "heat pump",
@@ -30,7 +33,7 @@ DISCIPLINE_KEYWORDS: Dict[str, List[str]] = {
         "thermostat", "bms", "building management", "fan", "blower", "coil",
         "heat exchanger", "expansion tank", "pump", "mechanical",
     ],
-    "mep_electrical": [
+    "electrical": [
         "electrical", "conduit", "wire", "cable", "panel", "panelboard",
         "switchgear", "transformer", "generator", "ups", "busway", "raceway",
         "outlet", "receptacle", "switch", "dimmer", "circuit breaker",
@@ -38,7 +41,7 @@ DISCIPLINE_KEYWORDS: Dict[str, List[str]] = {
         "ballast", "led", "emergency lighting", "exit sign", "fire alarm",
         "power", "voltage", "amperage", "wattage", "grounding", "bonding",
     ],
-    "mep_plumbing": [
+    "plumbing": [
         "plumbing", "pipe", "piping", "fixture", "faucet", "toilet",
         "urinal", "lavatory", "sink", "drain", "waste", "vent", "sewer",
         "water heater", "backflow", "valve", "check valve", "gate valve",
@@ -56,7 +59,7 @@ DISCIPLINE_KEYWORDS: Dict[str, List[str]] = {
         "right of way", "easement", "setback", "lot", "parcel", "site",
         "erosion control", "silt fence", "retaining", "slope", "grade",
     ],
-    "construction_mgmt": [
+    "construction": [
         "schedule", "critical path", "gantt", "milestone", "rfi",
         "request for information", "submittal", "shop drawing", "procurement",
         "bid", "estimate", "cost", "budget", "change order", "claim",
@@ -122,27 +125,27 @@ def classify_ifc_entity(entity_name: str, description: str = "") -> str:
         "ifcramp": "architectural",
         "ifcrailing": "architectural",
         "ifcspace": "architectural",
-        "ifcductfitting": "mep_mechanical",
-        "ifcductsegment": "mep_mechanical",
-        "ifcductsilencer": "mep_mechanical",
-        "ifcairterm": "mep_mechanical",
-        "ifcfan": "mep_mechanical",
-        "ifccoil": "mep_mechanical",
-        "ifcchiller": "mep_mechanical",
-        "ifcboiler": "mep_mechanical",
-        "ifccablecarrier": "mep_electrical",
-        "ifccablesegment": "mep_electrical",
-        "ifcelectricmotor": "mep_electrical",
-        "ifcelectricgen": "mep_electrical",
-        "ifctransformer": "mep_electrical",
-        "ifclamp": "mep_electrical",
-        "ifclightfixture": "mep_electrical",
-        "ifcswitching": "mep_electrical",
-        "ifcpipefitting": "mep_plumbing",
-        "ifcpipesegment": "mep_plumbing",
-        "ifcvalve": "mep_plumbing",
-        "ifcsanitaryterm": "mep_plumbing",
-        "ifcfiresuppression": "mep_plumbing",
+        "ifcductfitting": "mechanical",
+        "ifcductsegment": "mechanical",
+        "ifcductsilencer": "mechanical",
+        "ifcairterm": "mechanical",
+        "ifcfan": "mechanical",
+        "ifccoil": "mechanical",
+        "ifcchiller": "mechanical",
+        "ifcboiler": "mechanical",
+        "ifccablecarrier": "electrical",
+        "ifccablesegment": "electrical",
+        "ifcelectricmotor": "electrical",
+        "ifcelectricgen": "electrical",
+        "ifctransformer": "electrical",
+        "ifclamp": "electrical",
+        "ifclightfixture": "electrical",
+        "ifcswitching": "electrical",
+        "ifcpipefitting": "plumbing",
+        "ifcpipesegment": "plumbing",
+        "ifcvalve": "plumbing",
+        "ifcsanitaryterm": "plumbing",
+        "ifcfiresuppression": "plumbing",
     }
 
     for prefix, discipline in ifc_prefixes.items():
@@ -153,3 +156,27 @@ def classify_ifc_entity(entity_name: str, description: str = "") -> str:
     # the "ifc" keyword doesn't skew every entity toward bim_digital.
     clean_name = entity_name[3:] if name_lower.startswith("ifc") else entity_name
     return classify_discipline(f"{clean_name} {description}")
+
+
+UNICLASS_DISCIPLINES_CSV = Path(__file__).parent / "uniclass_disciplines.csv"
+
+
+@lru_cache(maxsize=1)
+def _uniclass_rules() -> Dict[str, str]:
+    with open(UNICLASS_DISCIPLINES_CSV, newline="") as f:
+        return {row["prefix"]: row["discipline"] for row in csv.DictReader(f)}
+
+
+def uniclass_discipline(code: str) -> str:
+    """Discipline of a Uniclass 2015 item, from the folder it is filed in.
+
+    Looks up the most specific prefix of the code (e.g. Pr_60_60_13_04 ->
+    pr_60_60) in uniclass_disciplines.csv. Folders, not keywords, decide.
+    """
+    parts = code.lower().split("_")
+    rules = _uniclass_rules()
+    for n in range(len(parts), 0, -1):
+        discipline = rules.get("_".join(parts[:n]))
+        if discipline:
+            return discipline
+    return "general"

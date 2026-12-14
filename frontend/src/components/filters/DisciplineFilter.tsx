@@ -1,17 +1,4 @@
-import { DISCIPLINE_COLORS, DISCIPLINE_LABELS } from '../../utils/colors'
-import type { Discipline } from '../../types'
-
-const ALL_DISCIPLINES: Discipline[] = [
-  'structural',
-  'architectural',
-  'mep_mechanical',
-  'mep_electrical',
-  'mep_plumbing',
-  'civil',
-  'construction_mgmt',
-  'bim_digital',
-  'general',
-]
+import { DISCIPLINE_COLORS, DISCIPLINE_LABELS, DISCIPLINES } from '../../utils/colors'
 
 interface DisciplineFilterProps {
   visible: Set<string>
@@ -46,7 +33,7 @@ export default function DisciplineFilter({
         </div>
       </div>
       <div className="flex flex-wrap gap-1.5">
-        {ALL_DISCIPLINES.map((d) => {
+        {DISCIPLINES.map((d) => {
           const active = visible.has(d)
           const color = DISCIPLINE_COLORS[d]
           return (
