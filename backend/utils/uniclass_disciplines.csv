@@ -1,0 +1,144 @@
+prefix,discipline,note
+ac,general,Activities: what people do in buildings
+ac_05,construction_mgmt,
+ac_10,construction_mgmt,
+ac_15,construction_mgmt,
+ac_32,civil,
+ac_50,civil,
+ac_55,mep_plumbing,
+ac_60,mep_mechanical,
+ac_65,mep_mechanical,
+ac_70,mep_electrical,
+ac_75,mep_electrical,
+co,architectural,Complexes: facility types
+co_32,civil,
+co_50,civil,
+co_55,civil,Water works and pumping stations treated as civil infrastructure
+co_60,mep_mechanical,
+co_65,mep_mechanical,
+co_70,mep_electrical,
+co_75,mep_electrical,
+co_80,civil,
+en,architectural,Entities: building types
+en_32,civil,
+en_50,civil,
+en_55,civil,Water works and pumping stations treated as civil infrastructure
+en_60,mep_mechanical,
+en_65,mep_mechanical,
+en_70,mep_electrical,
+en_75,mep_electrical,
+en_80,civil,
+sl,architectural,Spaces and locations
+sl_32,civil,
+sl_50,civil,
+sl_55,mep_plumbing,
+sl_60,mep_mechanical,
+sl_70,mep_electrical,
+sl_75,mep_electrical,
+sl_80,civil,
+ef,architectural,Elements and functions
+ef_15,civil,
+ef_20,structural,
+ef_37,civil,
+ef_45,civil,
+ef_50,mep_plumbing,
+ef_55,mep_plumbing,
+ef_60,mep_mechanical,
+ef_65,mep_mechanical,
+ef_70,mep_electrical,
+ef_75,mep_electrical,
+ef_80,mep_mechanical,
+fi,construction_mgmt,Forms of information
+fi_30,bim_digital,
+fi_60,bim_digital,
+pm,construction_mgmt,Project management information
+ro,general,REVIEW: roles are people (architect / site manager) not a discipline
+te,construction_mgmt,Construction tools and plant
+zz,bim_digital,CAD conventions
+ss,general,Table root
+ss_15,civil,
+ss_15_30,general,REVIEW: remediation + repair + renovation is mixed
+ss_15_95,construction_mgmt,Temporary works
+ss_20,structural,
+ss_25,architectural,
+ss_25_11,structural,REVIEW: monolithic (concrete / masonry) wall structures
+ss_25_12,structural,REVIEW: panel wall structures
+ss_25_13,structural,REVIEW: unit (masonry) wall structures
+ss_25_14,civil,Fences
+ss_25_16,civil,Traffic barriers
+ss_25_17,civil,Dams and levees
+ss_30,architectural,
+ss_30_10,structural,
+ss_30_12,structural,
+ss_30_14,civil,Paving
+ss_30_16,structural,Bridge decks
+ss_30_34,civil,
+ss_30_45,civil,
+ss_30_75,mep_plumbing,Roof and floor drainage
+ss_32,architectural,
+ss_35,architectural,
+ss_37,civil,
+ss_37_14,general,Chutes
+ss_40,architectural,REVIEW: FF&E and signage as architectural
+ss_45,civil,Landscape
+ss_50,mep_plumbing,
+ss_50_35,civil,Below-ground and site drainage
+ss_50_70,civil,
+ss_50_75,civil,
+ss_50_80,civil,
+ss_55,mep_plumbing,REVIEW: piped supply incl. gas / fuel oil / compressed air
+ss_60,mep_mechanical,
+ss_65,mep_mechanical,
+ss_70,mep_electrical,
+ss_75,mep_electrical,REVIEW: comms / security / fire alarm / controls as electrical
+ss_80,mep_mechanical,REVIEW: lifts / escalators / conveyors / cranes as mechanical
+ss_80_10,civil,Cable cars
+ss_80_70,civil,Track
+ss_80_90,civil,Vehicle access
+ss_85,mep_mechanical,
+ss_90,general,Soft facility management
+pr,general,"Table root and mixed services headers (Pr_60 to Pr_75) stay general"
+pr_15,civil,Earth / fill / geotextiles
+pr_20,structural,
+pr_20_29,structural,REVIEW: fasteners (nails / screws / anchors) as structural
+pr_20_93,structural,REVIEW: blocks and stones as structural
+pr_25,architectural,
+pr_30,architectural,
+pr_35,architectural,
+pr_40,architectural,REVIEW: FF&E (furniture / artworks / equipment) as architectural
+pr_40_20,mep_plumbing,Sanitary fittings
+pr_45,civil,Landscape
+pr_50,general,
+pr_60_45,mep_plumbing,
+pr_60_50,mep_plumbing,
+pr_60_55,mep_plumbing,
+pr_60_60,mep_mechanical,
+pr_60_65,mep_mechanical,
+pr_60_70,mep_electrical,
+pr_60_75,mep_electrical,
+pr_65_12,general,Chutes
+pr_65_50,mep_plumbing,Gutters
+pr_65_52,mep_plumbing,REVIEW: pipes / pumps / valves also serve HVAC
+pr_65_53,mep_plumbing,
+pr_65_54,mep_plumbing,
+pr_65_55,mep_plumbing,
+pr_65_57,mep_mechanical,Filters
+pr_65_65,mep_mechanical,
+pr_65_67,mep_mechanical,
+pr_65_70,mep_electrical,
+pr_65_72,mep_electrical,
+pr_65_80,mep_mechanical,Conveyors and cranes
+pr_70_50,general,Waste compactors
+pr_70_55,mep_plumbing,
+pr_70_60,mep_mechanical,
+pr_70_65,mep_mechanical,
+pr_70_70,mep_electrical,
+pr_70_75,mep_electrical,
+pr_75_30,architectural,Door closers and operators
+pr_75_50,mep_mechanical,REVIEW: sensors and control panels as mechanical
+pr_75_51,mep_electrical,
+pr_75_70,mep_electrical,
+pr_75_75,mep_electrical,
+pr_80,general,REVIEW: meters / gauges / supports / containment are mixed
+pr_85,mep_mechanical,
+pr_90,general,
