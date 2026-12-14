@@ -1,9 +1,9 @@
 /**
- * Well-known terms labeled on the overview map: one or two per discipline,
+ * Guide stars: well-known terms labeled on the overview map: one or two per discipline,
  * chosen to be familiar and spread across the map. Listed in label priority
  * order (earlier wins when two labels would overlap on screen).
  */
-export const LANDMARK_IDS = [
+export const GUIDE_STAR_IDS = [
   'uniclass_ss_25_10_20', // Curtain walling systems
   'mf_03_20_00', // Concrete Reinforcing
   'glossary_air_handling_unit_ahu', // Air Handling Unit (AHU)

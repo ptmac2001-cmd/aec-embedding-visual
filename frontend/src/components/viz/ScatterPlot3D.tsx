@@ -7,7 +7,7 @@ import * as THREE from 'three'
 import type { VizPoint, ClusterInfo } from '../../types'
 import { getDisciplineColor, getDisciplineLabel, hexToRgb } from '../../utils/colors'
 import { glowTexture } from '../../lib/glowTexture'
-import { LANDMARK_IDS } from '../../lib/landmarks'
+import { GUIDE_STAR_IDS } from '../../lib/guideStars'
 
 const BG_COLOR = '#05060e'
 // Close enough that the whole cloud fills the view
@@ -240,9 +240,13 @@ function LineageTrace({
  * visible range scales with cluster size, so zoomed out you see the major
  * neighborhoods and flying closer surfaces the small local clusters.
  */
-function ClusterLabels({ clusters }: { clusters: ClusterInfo[] }) {
-  // Sorted by size so iteration order = declutter priority
-  const sorted = useMemo(() => [...clusters].sort((a, b) => b.size - a.size), [clusters])
+function ClusterLabels({ clusters, visibleDisciplines }: { clusters: ClusterInfo[]; visibleDisciplines: Set<string> }) {
+  // Only clusters whose main discipline is switched on, sorted by size so
+  // iteration order = declutter priority
+  const sorted = useMemo(
+    () => clusters.filter((c) => visibleDisciplines.has(c.discipline)).sort((a, b) => b.size - a.size),
+    [clusters, visibleDisciplines],
+  )
 
   const refs = useRef<(HTMLDivElement | null)[]>([])
   const worldPositions = useMemo(
@@ -323,29 +327,29 @@ function ClusterLabels({ clusters }: { clusters: ClusterInfo[] }) {
 
 /**
  * A handful of familiar terms labeled at their own position, so the overview
- * has a few readable anchors instead of 141 cluster names. Only landmarks in
+ * has a few readable anchors instead of 141 cluster names. Only guide stars in
  * a discipline that is switched on are shown. Labels keep a
  * constant pixel size, hide behind the camera, and give way to the
- * higher-priority landmark when two would overlap on screen.
+ * higher-priority guide star when two would overlap on screen.
  */
-function LandmarkLabels({ points, visibleDisciplines }: { points: VizPoint[]; visibleDisciplines: Set<string> }) {
-  const landmarks = useMemo(() => {
+function GuideStarLabels({ points, visibleDisciplines }: { points: VizPoint[]; visibleDisciplines: Set<string> }) {
+  const guideStars = useMemo(() => {
     const byId = new Map(points.map((p) => [p.id, p]))
-    return LANDMARK_IDS.map((id) => byId.get(id)).filter(
+    return GUIDE_STAR_IDS.map((id) => byId.get(id)).filter(
       (p): p is VizPoint => p !== undefined && visibleDisciplines.has(p.discipline),
     )
   }, [points, visibleDisciplines])
   const worldPositions = useMemo(
-    () => landmarks.map((p) => new THREE.Vector3(p.x, p.y, p.z ?? 0)),
-    [landmarks],
+    () => guideStars.map((p) => new THREE.Vector3(p.x, p.y, p.z ?? 0)),
+    [guideStars],
   )
-  const halfWidths = useMemo(() => landmarks.map((p) => p.text.length * 3.4 + 16), [landmarks])
+  const halfWidths = useMemo(() => guideStars.map((p) => p.text.length * 3.4 + 16), [guideStars])
   const refs = useRef<(HTMLDivElement | null)[]>([])
   const projected = useMemo(() => new THREE.Vector3(), [])
 
   useFrame(({ camera, size }) => {
     const placed: { x: number; y: number; hw: number }[] = []
-    for (let i = 0; i < landmarks.length; i++) {
+    for (let i = 0; i < guideStars.length; i++) {
       const el = refs.current[i]
       if (!el) continue
       const d = camera.position.distanceTo(worldPositions[i])
@@ -368,7 +372,7 @@ function LandmarkLabels({ points, visibleDisciplines }: { points: VizPoint[]; vi
 
   return (
     <>
-      {landmarks.map((p, i) => {
+      {guideStars.map((p, i) => {
         const color = getDisciplineColor(p.discipline)
         return (
           <Html key={p.id} position={worldPositions[i]} zIndexRange={[5, 0]} style={{ pointerEvents: 'none' }}>
@@ -376,10 +380,10 @@ function LandmarkLabels({ points, visibleDisciplines }: { points: VizPoint[]; vi
               ref={(el) => {
                 refs.current[i] = el
               }}
-              className="landmark-label"
+              className="guide-star-label"
               style={{ opacity: 0 }}
             >
-              <span className="landmark-dot" style={{ backgroundColor: color, boxShadow: `0 0 8px ${color}` }} />
+              <span className="guide-star-dot" style={{ backgroundColor: color, boxShadow: `0 0 8px ${color}` }} />
               {p.text}
             </div>
           </Html>
@@ -669,7 +673,7 @@ export default function ScatterPlot3D({
             edges={edges}
           />
         )}
-        {showEdges ? <ClusterLabels clusters={clusters} /> : <LandmarkLabels points={points} visibleDisciplines={visibleDisciplines} />}
+        {showEdges ? <ClusterLabels clusters={clusters} visibleDisciplines={visibleDisciplines} /> : <GuideStarLabels points={points} visibleDisciplines={visibleDisciplines} />}
         <NeighborLines from={selectedPoint} neighbors={neighborPoints} />
         <SelectionPulse point={selectedPoint} />
 
