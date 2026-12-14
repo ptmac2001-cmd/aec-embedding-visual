@@ -323,15 +323,18 @@ function ClusterLabels({ clusters }: { clusters: ClusterInfo[] }) {
 
 /**
  * A handful of familiar terms labeled at their own position, so the overview
- * has a few readable anchors instead of 141 cluster names. Labels keep a
+ * has a few readable anchors instead of 141 cluster names. Only landmarks in
+ * a discipline that is switched on are shown. Labels keep a
  * constant pixel size, hide behind the camera, and give way to the
  * higher-priority landmark when two would overlap on screen.
  */
-function LandmarkLabels({ points }: { points: VizPoint[] }) {
+function LandmarkLabels({ points, visibleDisciplines }: { points: VizPoint[]; visibleDisciplines: Set<string> }) {
   const landmarks = useMemo(() => {
     const byId = new Map(points.map((p) => [p.id, p]))
-    return LANDMARK_IDS.map((id) => byId.get(id)).filter((p): p is VizPoint => p !== undefined)
-  }, [points])
+    return LANDMARK_IDS.map((id) => byId.get(id)).filter(
+      (p): p is VizPoint => p !== undefined && visibleDisciplines.has(p.discipline),
+    )
+  }, [points, visibleDisciplines])
   const worldPositions = useMemo(
     () => landmarks.map((p) => new THREE.Vector3(p.x, p.y, p.z ?? 0)),
     [landmarks],
@@ -666,7 +669,7 @@ export default function ScatterPlot3D({
             edges={edges}
           />
         )}
-        {showEdges ? <ClusterLabels clusters={clusters} /> : <LandmarkLabels points={points} />}
+        {showEdges ? <ClusterLabels clusters={clusters} /> : <LandmarkLabels points={points} visibleDisciplines={visibleDisciplines} />}
         <NeighborLines from={selectedPoint} neighbors={neighborPoints} />
         <SelectionPulse point={selectedPoint} />
 
