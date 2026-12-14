@@ -7,8 +7,23 @@ import * as THREE from 'three'
 import type { VizPoint, ClusterInfo } from '../../types'
 import { getDisciplineColor, getDisciplineLabel, hexToRgb } from '../../utils/colors'
 import { glowTexture } from '../../lib/glowTexture'
+import { LANDMARK_IDS } from '../../lib/landmarks'
 
 const BG_COLOR = '#05060e'
+// Close enough that the whole cloud fills the view
+const START_CAMERA: [number, number, number] = [11, 8, 5.5]
+
+/**
+ * Of the points under the cursor, the one nearest the cursor ray — not the
+ * first one along it, which in a dense cloud is usually a neighbor in front.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function closestToRay(e: any): number | undefined {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const hits = (e.intersections as any[]).filter((h) => h.object === e.object && h.index !== undefined)
+  if (hits.length === 0) return e.index
+  return hits.reduce((a, b) => (b.distanceToRay < a.distanceToRay ? b : a)).index
+}
 
 interface PointCloudProps {
   positions: Float32Array
@@ -40,7 +55,7 @@ function PointCloud({
       const visible = visibleDisciplines.has(points[i].discipline)
       const highlighted = highlightedIds.has(points[i].id)
       // Additive blending: color intensity IS visibility
-      let k = visible ? 0.55 : 0.02
+      let k = visible ? 0.75 : 0.02
       if (hasFocus) k = highlighted ? 1.5 : k * 0.22
       c[i * 3] = colors[i * 3] * k
       c[i * 3 + 1] = colors[i * 3 + 1] * k
@@ -60,9 +75,15 @@ function PointCloud({
 
   return (
     <points
-      onPointerMove={(e: any) => e.index !== undefined && onHover(points[e.index])}
+      onPointerMove={(e: any) => {
+        const i = closestToRay(e)
+        if (i !== undefined) onHover(points[i])
+      }}
       onPointerOut={() => onHover(null)}
-      onClick={(e: any) => e.index !== undefined && onClick(points[e.index])}
+      onClick={(e: any) => {
+        const i = closestToRay(e)
+        if (i !== undefined) onClick(points[i])
+      }}
       onDoubleClick={(e: any) => {
         if (e.index !== undefined && onDoubleClick) {
           e.stopPropagation()
@@ -300,9 +321,85 @@ function ClusterLabels({ clusters }: { clusters: ClusterInfo[] }) {
   )
 }
 
-function NeighborLines({ from, neighbors }: { from: VizPoint | null; neighbors: VizPoint[] }) {
+/**
+ * A handful of familiar terms labeled at their own position, so the overview
+ * has a few readable anchors instead of 141 cluster names. Labels keep a
+ * constant pixel size, hide behind the camera, and give way to the
+ * higher-priority landmark when two would overlap on screen.
+ */
+function LandmarkLabels({ points }: { points: VizPoint[] }) {
+  const landmarks = useMemo(() => {
+    const byId = new Map(points.map((p) => [p.id, p]))
+    return LANDMARK_IDS.map((id) => byId.get(id)).filter((p): p is VizPoint => p !== undefined)
+  }, [points])
+  const worldPositions = useMemo(
+    () => landmarks.map((p) => new THREE.Vector3(p.x, p.y, p.z ?? 0)),
+    [landmarks],
+  )
+  const halfWidths = useMemo(() => landmarks.map((p) => p.text.length * 3.4 + 16), [landmarks])
+  const refs = useRef<(HTMLDivElement | null)[]>([])
+  const projected = useMemo(() => new THREE.Vector3(), [])
+
+  useFrame(({ camera, size }) => {
+    const placed: { x: number; y: number; hw: number }[] = []
+    for (let i = 0; i < landmarks.length; i++) {
+      const el = refs.current[i]
+      if (!el) continue
+      const d = camera.position.distanceTo(worldPositions[i])
+      let opacity = d < 3 ? Math.max(0, (d - 1.2) / 1.8) : 1
+      if (opacity > 0) {
+        projected.copy(worldPositions[i]).project(camera)
+        if (projected.z > 1) {
+          opacity = 0
+        } else {
+          const x = (projected.x * 0.5 + 0.5) * size.width
+          const y = (-projected.y * 0.5 + 0.5) * size.height
+          const hw = halfWidths[i]
+          if (placed.some((p) => Math.abs(p.x - x) < p.hw + hw && Math.abs(p.y - y) < 26)) opacity = 0
+          else placed.push({ x, y, hw })
+        }
+      }
+      el.style.opacity = String(opacity)
+    }
+  })
+
+  return (
+    <>
+      {landmarks.map((p, i) => {
+        const color = getDisciplineColor(p.discipline)
+        return (
+          <Html key={p.id} position={worldPositions[i]} zIndexRange={[5, 0]} style={{ pointerEvents: 'none' }}>
+            <div
+              ref={(el) => {
+                refs.current[i] = el
+              }}
+              className="landmark-label"
+              style={{ opacity: 0 }}
+            >
+              <span className="landmark-dot" style={{ backgroundColor: color, boxShadow: `0 0 8px ${color}` }} />
+              {p.text}
+            </div>
+          </Html>
+        )
+      })}
+    </>
+  )
+}
+
+/**
+ * Neighbor lines longer than this (world units) are not drawn. Squashing 384
+ * dimensions into 3 keeps most nearest neighbors close (half within 0.1) but
+ * flings about 1 in 8 across the map; those stay in the neighbor list only.
+ */
+const MAX_NEIGHBOR_LINE = 1.0
+
+function NeighborLines({ from, neighbors: allNeighbors }: { from: VizPoint | null; neighbors: VizPoint[] }) {
   const geometry = useMemo(() => {
-    if (!from || neighbors.length === 0) return null
+    if (!from) return null
+    const neighbors = allNeighbors.filter(
+      (n) => Math.hypot(n.x - from.x, n.y - from.y, (n.z ?? 0) - (from.z ?? 0)) <= MAX_NEIGHBOR_LINE,
+    )
+    if (neighbors.length === 0) return null
     const pos = new Float32Array(neighbors.length * 6)
     const col = new Float32Array(neighbors.length * 6)
     for (let i = 0; i < neighbors.length; i++) {
@@ -326,7 +423,7 @@ function NeighborLines({ from, neighbors }: { from: VizPoint | null; neighbors: 
     geom.setAttribute('position', new THREE.BufferAttribute(pos, 3))
     geom.setAttribute('color', new THREE.BufferAttribute(col, 3))
     return geom
-  }, [from, neighbors])
+  }, [from, allNeighbors])
 
   if (!geometry) return null
 
@@ -488,7 +585,7 @@ export default function ScatterPlot3D({
     if (!controlsRef.current) return
     const controls = controlsRef.current
     controls.target.set(0, 0, 0)
-    controls.object.position.set(20, 15, 10)
+    controls.object.position.set(...START_CAMERA)
     controls.update()
   }, [])
 
@@ -503,7 +600,7 @@ export default function ScatterPlot3D({
         Reset View
       </button>
       <Canvas
-        camera={{ position: [20, 15, 10], fov: 50, near: 0.01, far: 500 }}
+        camera={{ position: START_CAMERA, fov: 50, near: 0.01, far: 500 }}
         style={{ background: BG_COLOR, width: '100%', height: '100%' }}
         raycaster={{ params: { Points: { threshold: 0.05 } } } as any}
         gl={{ antialias: false }}
@@ -561,7 +658,7 @@ export default function ScatterPlot3D({
           highlightedIds={highlightedIds}
         />
 
-        {edges && (
+        {edges && showEdges && (
           <LineageTrace
             selectedPoint={selectedPoint}
             points={points}
@@ -569,7 +666,7 @@ export default function ScatterPlot3D({
             edges={edges}
           />
         )}
-        <ClusterLabels clusters={clusters} />
+        {showEdges ? <ClusterLabels clusters={clusters} /> : <LandmarkLabels points={points} />}
         <NeighborLines from={selectedPoint} neighbors={neighborPoints} />
         <SelectionPulse point={selectedPoint} />
 
@@ -594,7 +691,7 @@ export default function ScatterPlot3D({
                 />
                 {getDisciplineLabel(hoveredPoint.discipline)} | {hoveredPoint.source}
               </div>
-              {hoveredPoint.cluster >= 0 && clusterNames.has(hoveredPoint.cluster) && (
+              {showEdges && hoveredPoint.cluster >= 0 && clusterNames.has(hoveredPoint.cluster) && (
                 <div className="text-slate-500 text-[11px] mt-0.5">
                   in {clusterNames.get(hoveredPoint.cluster)}
                 </div>

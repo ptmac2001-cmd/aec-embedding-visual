@@ -19,8 +19,7 @@ const ALL_DISCIPLINES = new Set<string>(DISCIPLINES)
 
 function EmbeddingExplorer() {
   const [is3D, setIs3D] = useState(true)
-  const [showEdges, setShowEdges] = useState(true)
-  const [driftEnabled, setDriftEnabled] = useState(true)
+  const [showEdges, setShowEdges] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [visibleDisciplines, setVisibleDisciplines] = useState<Set<string>>(new Set(ALL_DISCIPLINES))
   const [selectedPoint, setSelectedPoint] = useState<VizPoint | null>(null)
@@ -156,7 +155,7 @@ function EmbeddingExplorer() {
             clusters={clusters}
             edges={edges}
             showEdges={showEdges}
-            driftEnabled={driftEnabled}
+            driftEnabled={false}
             visibleDisciplines={visibleDisciplines}
             selectedPoint={selectedPoint}
             neighborPoints={neighborPoints}
@@ -209,28 +208,19 @@ function EmbeddingExplorer() {
         />
         {points.length > 0 && (
           <p className="text-slate-600 text-[10px] tracking-wide mt-auto">
-            {points.length.toLocaleString()} terms · {clusters.length} clusters
-            {edges ? ` · ${(edges.length / 2).toLocaleString()} ontology links` : ''}
+            {points.length.toLocaleString()} terms
           </p>
         )}
       </Sidebar>
 
       {/* Top-right controls */}
       <div className="absolute top-4 right-4 z-10 flex gap-2">
-        {is3D && (
-          <button
-            onClick={() => setDriftEnabled(!driftEnabled)}
-            className={`glass-chip ${driftEnabled ? 'glass-chip--active' : ''}`}
-            title="Slow galaxy rotation while idle"
-          >
-            Drift
-          </button>
-        )}
         <button
           onClick={() => setShowEdges(!showEdges)}
           className={`glass-chip ${showEdges ? 'glass-chip--active' : ''}`}
+          title="Show Uniclass / IFC parent-child lines and cluster names"
         >
-          Constellations
+          Hierarchy &amp; clusters
         </button>
         <ViewToggle is3D={is3D} onToggle={() => setIs3D(!is3D)} />
       </div>
