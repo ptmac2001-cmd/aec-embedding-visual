@@ -21,6 +21,7 @@ import { DISCIPLINES } from './utils/colors'
 const queryClient = new QueryClient()
 
 const ALL_DISCIPLINES = new Set<string>(DISCIPLINES)
+const storyNeighborCache = new Map<string, Promise<ScoredPoint[]>>()
 const OVERVIEW: CameraGoal = { target: [0, 0, 0], distance: OVERVIEW_DISTANCE }
 /** Story steps where the cloud sits behind a 2D explainer and is hidden. */
 const CLOUD_HIDDEN_STEPS: number[] = [STEP.numbers, STEP.similar]
@@ -171,7 +172,13 @@ function EmbeddingExplorer() {
   useEffect(() => {
     if (!storyFocusId) return
     let cancelled = false
-    neighborsOfTerm(storyFocusId, 12).then((scored) => {
+    // Each focus is scored once (a full pass over the embedding matrix), then cached
+    let pending = storyNeighborCache.get(storyFocusId)
+    if (!pending) {
+      pending = neighborsOfTerm(storyFocusId, 12)
+      storyNeighborCache.set(storyFocusId, pending)
+    }
+    pending.then((scored) => {
       if (cancelled) return
       const kept =
         storyFocusId === AHU_ID
@@ -221,7 +228,7 @@ function EmbeddingExplorer() {
   // Push the cloud clear of the story text: right of the column on wide
   // screens, above the bottom sheet on narrow ones
   const storyShift = useMemo<[number, number]>(
-    () => (!storyActive ? [0, 0] : windowWidth > NARROW ? [260, 0] : [0, Math.round(window.innerHeight * 0.1)]),
+    () => (!storyActive ? [0, 0] : windowWidth > NARROW ? [260, 0] : [0, Math.round(window.innerHeight * 0.18)]),
     [storyActive, windowWidth],
   )
 

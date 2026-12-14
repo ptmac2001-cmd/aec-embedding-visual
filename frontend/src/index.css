@@ -153,9 +153,19 @@ body {
   pointer-events: none;
   background: linear-gradient(90deg, rgba(5, 6, 14, 0.96) 70%, rgba(5, 6, 14, 0));
 }
-.story-brand {
+.story-topfade {
   position: fixed;
   z-index: 2;
+  top: 0;
+  left: 0;
+  width: 520px;
+  height: 130px;
+  pointer-events: none;
+  background: linear-gradient(180deg, #05060e 55%, rgba(5, 6, 14, 0));
+}
+.story-brand {
+  position: fixed;
+  z-index: 3;
   left: 64px;
   top: 30px;
   font-size: 15px;
@@ -166,7 +176,7 @@ body {
 }
 .story-rail {
   position: fixed;
-  z-index: 2;
+  z-index: 3;
   left: 36px;
   top: 150px;
   bottom: 150px;
@@ -192,25 +202,27 @@ body {
   background: #fff;
   box-shadow: 0 0 12px #fff;
 }
+.story-track {
+  padding: 38vh 0 0;
+}
+/* Sections are text plus a gap, so the next card arrives as the current one
+   leaves; a section is current while its text sits at the trigger line (45%). */
 .story-section {
   position: relative;
-  height: 100vh;
+  padding: 0 0 34vh 64px;
 }
 .story-section--short {
-  height: 70vh;
+  padding-bottom: 22vh;
 }
 .story-section:last-child {
-  height: 110vh;
+  padding-bottom: 60vh;
 }
 .story-card {
-  position: absolute;
+  position: relative;
   z-index: 1;
-  left: 64px;
-  top: 50%;
-  transform: translateY(-50%);
   width: 410px;
-  opacity: 0.3;
-  transition: opacity 0.4s ease;
+  opacity: 0.28;
+  transition: opacity 0.3s ease;
 }
 .story-card--on {
   opacity: 1;
@@ -288,6 +300,10 @@ body {
     height: 50%;
     background: linear-gradient(0deg, rgba(5, 6, 14, 0.97) 60%, rgba(5, 6, 14, 0));
   }
+  .story-topfade {
+    width: 100%;
+    height: 56px;
+  }
   .story-brand {
     left: 16px;
     top: 14px;
@@ -301,13 +317,17 @@ body {
   .story-side-list {
     display: none;
   }
+  .story-track {
+    padding-top: 74vh;
+  }
+  .story-section {
+    padding: 0 16px 30vh;
+  }
   .story-card {
-    left: 20px;
-    right: 20px;
-    top: auto;
-    bottom: 32px;
-    transform: none;
     width: auto;
+    padding: 16px 18px;
+    border-radius: 14px;
+    background: rgba(5, 6, 14, 0.82);
   }
   .story-title {
     font-size: 24px;

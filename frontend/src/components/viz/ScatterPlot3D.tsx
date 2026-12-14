@@ -706,7 +706,8 @@ export default function ScatterPlot3D({
         style={{ background: BG_COLOR, width: '100%', height: '100%' }}
         raycaster={{ params: { Points: { threshold: 0.05 } } } as any}
         gl={{ antialias: false }}
-        dpr={[1, 2]}
+        // The story keeps the GPU budget lower so scrolling stays smooth on big, high-DPI screens
+        dpr={storyMode ? [1, 1.5] : [1, 2]}
       >
         <fog attach="fog" args={[BG_COLOR, 20, 75]} />
         <Stars radius={90} depth={40} count={1200} factor={2.2} saturation={0} fade speed={0} />

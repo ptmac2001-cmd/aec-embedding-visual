@@ -4,6 +4,7 @@ import type { ScoredPoint } from '../lib/staticData'
 import { similarityOfTerms, vectorOfTerm } from '../lib/staticData'
 import { DISCIPLINES, getDisciplineColor, getDisciplineLabel } from '../utils/colors'
 import { AHU_ID, AIR_HANDLER_ID, OFFICE_CHAIRS_ID, STEP, STEPS, TOUR } from './steps'
+import Lenis from 'lenis'
 import Barcode from './Barcode'
 
 /** One scroll section of the story: a step, or one stop of the tour. */
@@ -46,10 +47,37 @@ const fmt = (x: number | null | undefined) => (x == null ? '…' : x.toFixed(2))
 export default function StoryOverlay(props: StoryOverlayProps) {
   const { step, stop, pointsById, neighbors, onSlot, onSkipToExplorer } = props
   const scroller = useRef<HTMLDivElement>(null)
+  const track = useRef<HTMLDivElement>(null)
+  const lenis = useRef<Lenis | null>(null)
   const sections = useRef<(HTMLElement | null)[]>([])
 
-  const scrollToSlot = (i: number) =>
-    sections.current[i]?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  const scrollToSlot = (i: number) => {
+    const el = sections.current[i]
+    if (!el) return
+    // Land the section's text just above the middle trigger line
+    const offset = -window.innerHeight * (window.innerWidth <= 860 ? 0.62 : 0.3)
+    if (lenis.current) lenis.current.scrollTo(el, { offset, duration: 1 })
+    else el.scrollIntoView({ behavior: 'smooth' })
+  }
+
+  // Smooth the mouse wheel: a notch on a regular mouse jumps ~100px at once,
+  // which reads as stutter over the 3D view. Lenis eases it like a trackpad.
+  useEffect(() => {
+    if (!scroller.current || !track.current) return
+    const l = new Lenis({ wrapper: scroller.current, content: track.current, lerp: 0.14, wheelMultiplier: 0.9 })
+    lenis.current = l
+    let raf = 0
+    const loop = (t: number) => {
+      l.raf(t)
+      raf = requestAnimationFrame(loop)
+    }
+    raf = requestAnimationFrame(loop)
+    return () => {
+      cancelAnimationFrame(raf)
+      l.destroy()
+      lenis.current = null
+    }
+  }, [])
 
   // Focus the scroller so arrow keys, Page Down and Space scroll it natively
   useEffect(() => {
@@ -73,7 +101,9 @@ export default function StoryOverlay(props: StoryOverlayProps) {
           else callbacks.current.onSlot(slot.step, slot.stop)
         }
       },
-      { root, rootMargin: '-50% 0px -50% 0px' },
+      // The trigger line sits at 45% of the height; on phones the text lives in
+      // the lower part of the screen, under the cloud, so the line is at 72%
+      { root, rootMargin: window.innerWidth <= 860 ? '-72% 0px -28% 0px' : '-45% 0px -55% 0px' },
     )
     sections.current.forEach((el) => el && io.observe(el))
     const onKey = (e: KeyboardEvent) => {
@@ -126,6 +156,7 @@ export default function StoryOverlay(props: StoryOverlayProps) {
     <div className="story-scroller" ref={scroller} tabIndex={-1} aria-label="How embeddings work">
       {/* Fixed chrome: the text column's backdrop, title, skip button and step rail */}
       <div className="story-col" />
+      <div className="story-topfade" />
       <div className="story-brand">
         <span className="text-white font-semibold">AEC Constellation</span>
         <span className="story-brand-sub">
@@ -151,6 +182,7 @@ export default function StoryOverlay(props: StoryOverlayProps) {
       </nav>
 
       {/* The scrolling text: one section per step or tour stop */}
+      <div ref={track} className="story-track">
       {cards.map((c, i) => (
         <section
           key={i}
@@ -170,6 +202,7 @@ export default function StoryOverlay(props: StoryOverlayProps) {
           </div>
         </section>
       ))}
+      </div>
 
       {/* Fixed visuals for the current section */}
       {step === STEP.numbers && (
