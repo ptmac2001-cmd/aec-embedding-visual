@@ -5,6 +5,7 @@ import { similarityOfTerms, vectorOfTerm } from '../lib/staticData'
 import { DISCIPLINES, getDisciplineColor, getDisciplineLabel } from '../utils/colors'
 import { AHU_ID, AIR_HANDLER_ID, OFFICE_CHAIRS_ID, STEP, STEPS, TOUR } from './steps'
 import Barcode from './Barcode'
+import { createWheelStepper } from './wheelStepper'
 
 interface StoryOverlayProps {
   step: number
@@ -22,10 +23,6 @@ interface StoryOverlayProps {
   clusterCount: number
 }
 
-/** Wheel distance (px) that counts as one "scroll" to the next step. */
-const WHEEL_THRESHOLD = 40
-/** After a step change, ignore further wheel input for this long (trackpad inertia). */
-const WHEEL_LOCK_MS = 850
 const SWIPE_THRESHOLD = 50
 
 function Rich({ html }: { html: string }) {
@@ -39,8 +36,6 @@ export default function StoryOverlay(props: StoryOverlayProps) {
   const { step, stop, onNext, onPrev, pointsById, neighbors } = props
 
   // --- input: wheel, touch and keyboard all move one step at a time ---
-  const lock = useRef(0)
-  const acc = useRef(0)
   const handlers = useRef({ onNext, onPrev, onSkipToExplorer: props.onSkipToExplorer })
   useEffect(() => {
     handlers.current = { onNext, onPrev, onSkipToExplorer: props.onSkipToExplorer }
@@ -48,20 +43,15 @@ export default function StoryOverlay(props: StoryOverlayProps) {
 
   useEffect(() => {
     const go = (dir: 1 | -1) => {
-      lock.current = performance.now() + WHEEL_LOCK_MS
-      acc.current = 0
       if (dir > 0) handlers.current.onNext()
       else handlers.current.onPrev()
     }
+    const wheelStep = createWheelStepper()
     const onWheel = (e: WheelEvent) => {
       if ((e.target as HTMLElement).closest?.('[data-story-scrollable]')) return
-      if (performance.now() < lock.current) {
-        // Keep extending the lock while inertia is still arriving
-        lock.current = performance.now() + 120 + (lock.current - performance.now()) * 0.5
-        return
-      }
-      acc.current += e.deltaY
-      if (Math.abs(acc.current) > WHEEL_THRESHOLD) go(acc.current > 0 ? 1 : -1)
+      // timeStamp is when the OS sent the event, so a busy frame doesn't stretch the gaps
+      const dir = wheelStep(e.timeStamp, e.deltaY, e.deltaMode)
+      if (dir !== 0) go(dir)
     }
     let touchY: number | null = null
     const onTouchStart = (e: TouchEvent) => {
