@@ -21,6 +21,10 @@ const slotIndex = (step: number, stop = 0) => SLOTS.findIndex((s) => s.step === 
 interface StoryOverlayProps {
   step: number
   stop: number
+  /** The landing screen before step 1 is showing. */
+  intro: boolean
+  /** Called when the landing screen is back at the middle of the screen. */
+  onIntro: () => void
   /** Called when scrolling brings another section to the middle of the screen. */
   onSlot: (step: number, stop: number) => void
   onSkipToExplorer: () => void
@@ -44,10 +48,11 @@ const fmt = (x: number | null | undefined) => (x == null ? '…' : x.toFixed(2))
  * middle of the screen decides what the 3D view and fixed panels show.
  */
 export default function StoryOverlay(props: StoryOverlayProps) {
-  const { step, stop, pointsById, neighbors, onSlot, onSkipToExplorer } = props
+  const { step, stop, intro, pointsById, neighbors, onSlot, onSkipToExplorer, onIntro } = props
   const scroller = useRef<HTMLDivElement>(null)
   const track = useRef<HTMLDivElement>(null)
   const sections = useRef<(HTMLElement | null)[]>([])
+  const introRef = useRef<HTMLElement>(null)
 
   const scrollToSlot = (i: number) => {
     const el = sections.current[i]
@@ -66,9 +71,9 @@ export default function StoryOverlay(props: StoryOverlayProps) {
   }, [])
 
   // The section crossing the middle line is the current one
-  const callbacks = useRef({ onSlot, onSkipToExplorer })
+  const callbacks = useRef({ onSlot, onSkipToExplorer, onIntro })
   useEffect(() => {
-    callbacks.current = { onSlot, onSkipToExplorer }
+    callbacks.current = { onSlot, onSkipToExplorer, onIntro }
   })
   useEffect(() => {
     const root = scroller.current
@@ -77,6 +82,10 @@ export default function StoryOverlay(props: StoryOverlayProps) {
       (entries) => {
         for (const e of entries) {
           if (!e.isIntersecting) continue
+          if ((e.target as HTMLElement).dataset.slot === 'intro') {
+            callbacks.current.onIntro()
+            continue
+          }
           const slot = SLOTS[Number((e.target as HTMLElement).dataset.slot)]
           if (slot.step === STEP.explore) callbacks.current.onSkipToExplorer()
           else callbacks.current.onSlot(slot.step, slot.stop)
@@ -87,6 +96,7 @@ export default function StoryOverlay(props: StoryOverlayProps) {
       { root, rootMargin: window.innerWidth <= 860 ? '-72% 0px -28% 0px' : '-45% 0px -55% 0px' },
     )
     sections.current.forEach((el) => el && io.observe(el))
+    if (introRef.current) io.observe(introRef.current)
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') callbacks.current.onSkipToExplorer()
     }
@@ -134,7 +144,7 @@ export default function StoryOverlay(props: StoryOverlayProps) {
   )
 
   return (
-    <div className="story-scroller" ref={scroller} tabIndex={-1} aria-label="How embeddings work">
+    <div className={`story-scroller ${intro ? 'story-scroller--intro' : ''}`} ref={scroller} tabIndex={-1} aria-label="How embeddings work">
       {/* Fixed chrome: the text column's backdrop, title, skip button and step rail */}
       <div className="story-col" />
       <div className="story-topfade" />
@@ -164,6 +174,34 @@ export default function StoryOverlay(props: StoryOverlayProps) {
 
       {/* The scrolling text: one section per step or tour stop */}
       <div ref={track} className="story-track">
+      {/* Landing screen: what this is, before the story starts */}
+      <section ref={introRef} data-slot="intro" className="story-intro">
+        <div className="story-intro-inner">
+          <div className="story-intro-eyebrow">AEC Constellation</div>
+          <h1 className="story-intro-title font-display">How an AI model knows what industry terms mean</h1>
+          <p className="story-intro-p">
+            Each point behind this text is a term from the building industry: products, systems, spaces and roles.
+            There are <b>{(props.termCount || 16803).toLocaleString('en-US')}</b> of them.
+          </p>
+          <p className="story-intro-p">
+            Every point is placed so that terms with similar meanings sit close together. Scroll for a two-minute
+            tour of how that works.
+          </p>
+          <div className="story-intro-btns">
+            <button className="story-intro-btn story-intro-btn--primary" onClick={() => scrollToSlot(0)}>
+              Start the story ↓
+            </button>
+            <button className="story-intro-btn" onClick={onSkipToExplorer}>
+              Skip to the explorer ⇥
+            </button>
+          </div>
+          <div className="story-intro-foot">Runs entirely in your browser.</div>
+        </div>
+        <div className="story-intro-hint" aria-hidden="true">
+          Scroll to begin
+          <i />
+        </div>
+      </section>
       {cards.map((c, i) => (
         <section
           key={i}
@@ -179,7 +217,6 @@ export default function StoryOverlay(props: StoryOverlayProps) {
             {c.body.map((b, j) => (
               <Rich key={j} html={fill(b)} />
             ))}
-            {i === 0 && <div className="story-hint">Scroll down to begin ↓</div>}
           </div>
         </section>
       ))}
