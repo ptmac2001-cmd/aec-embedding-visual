@@ -613,6 +613,38 @@ function ViewShift({ shift }: { shift: [number, number] }) {
   return null
 }
 
+/**
+ * Farthest the camera may zoom out. The fog swallows points beyond about 40
+ * units, so any farther and the cloud vanishes, leaving only a few labels.
+ */
+const MAX_DISTANCE = 40
+
+/**
+ * Wheel zoom is off in the story (the wheel scrolls the page). When the story
+ * hands over to the explorer mid-scroll, the rest of that wheel gesture would
+ * land on the 3D view and zoom it far out. So zoom stays off until the wheel
+ * has been still for a moment after leaving the story.
+ */
+function useWheelZoomLock(storyMode: boolean) {
+  // False from the moment the story shows until the wheel settles afterwards
+  const [settled, setSettled] = useState(!storyMode)
+  if (storyMode && settled) setSettled(false)
+  useEffect(() => {
+    if (storyMode) return
+    let timer = setTimeout(() => setSettled(true), 600)
+    const onWheel = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => setSettled(true), 600)
+    }
+    window.addEventListener('wheel', onWheel, { capture: true, passive: true })
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener('wheel', onWheel, { capture: true })
+    }
+  }, [storyMode])
+  return storyMode || !settled
+}
+
 interface ScatterPlot3DProps {
   positions: Float32Array
   colors: Float32Array
@@ -666,6 +698,7 @@ export default function ScatterPlot3D({
   const [idle, setIdle] = useState(true)
   const idleTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const controlsRef = useRef<OrbitControlsType>(null)
+  const zoomLocked = useWheelZoomLock(storyMode)
 
   const clusterNames = useMemo(
     () => new Map(clusters.map((c) => [c.cluster_id, c.label])),
@@ -731,9 +764,9 @@ export default function ScatterPlot3D({
           panSpeed={1.2}
           rotateSpeed={0.8}
           minDistance={0.5}
-          maxDistance={150}
+          maxDistance={MAX_DISTANCE}
           screenSpacePanning
-          enableZoom={!storyMode}
+          enableZoom={!zoomLocked}
           autoRotate={drifting}
           autoRotateSpeed={0.35}
           onStart={handleInteractionStart}
