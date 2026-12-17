@@ -181,7 +181,7 @@ export default function StoryOverlay(props: StoryOverlayProps) {
           <h1 className="story-intro-title font-display">Your AI still hasn’t found what it’s looking for.</h1>
           <p className="story-intro-sub">Fine-tuning a model to learn industry terms can help.</p>
           <p className="story-intro-p">
-            Each point <span className="story-intro-where-wide">on the right</span><span className="story-intro-where-narrow">above</span> is one of <b>{(props.termCount || 16803).toLocaleString('en-US')}</b> building
+            Each point <span className="story-intro-where-wide">on the right</span><span className="story-intro-where-narrow">above</span> is one of <b>{(props.termCount || 16803).toLocaleString('en-US')}</b> AEC
             industry terms, from products and systems to spaces and roles. Similar meanings are mapped closer together.
           </p>
           <div className="story-intro-btns">
