@@ -388,11 +388,21 @@ function PointLabels({
   const refs = useRef<(HTMLDivElement | null)[]>([])
   const projected = useMemo(() => new THREE.Vector3(), [])
 
-  useFrame(({ camera, size }) => {
+  // The canvas only draws on demand, and labels start hidden until a frame
+  // places them. Ask for a frame whenever the set changes, and keep asking
+  // until every label's element has mounted, so they appear without waiting
+  // for the camera to move.
+  const invalidate = useThree((s) => s.invalidate)
+  useEffect(() => invalidate(), [guideStars, invalidate])
+
+  useFrame(({ camera, size, invalidate }) => {
     const placed: { x: number; y: number; hw: number }[] = []
     for (let i = 0; i < guideStars.length; i++) {
       const el = refs.current[i]
-      if (!el) continue
+      if (!el) {
+        invalidate()
+        continue
+      }
       const d = camera.position.distanceTo(worldPositions[i])
       let opacity = closeFade && d < 3 ? Math.max(0, (d - 1.2) / 1.8) : 1
       if (opacity > 0) {
