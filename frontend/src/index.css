@@ -235,6 +235,15 @@ body {
   letter-spacing: -0.01em;
   margin: 0 0 24px;
 }
+.story-intro-sub {
+  font-size: 21px;
+  line-height: 1.4;
+  color: #7dd3fc;
+  margin: -8px 0 22px;
+}
+.story-intro-where-narrow {
+  display: none;
+}
 .story-intro-p {
   font-size: 18px;
   line-height: 1.6;
@@ -443,6 +452,16 @@ body {
   .story-intro-title {
     font-size: 31px;
     margin-bottom: 16px;
+  }
+  .story-intro-where-wide {
+    display: none;
+  }
+  .story-intro-where-narrow {
+    display: inline;
+  }
+  .story-intro-sub {
+    font-size: 17px;
+    margin: -4px 0 14px;
   }
   .story-intro-p {
     font-size: 15.5px;
