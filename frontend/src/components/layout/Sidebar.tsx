@@ -27,7 +27,7 @@ export default function Sidebar({ open, onToggle, children }: SidebarProps) {
         <div className="flex items-start justify-between gap-2">
           <div>
             <h1 className="font-display text-white font-semibold text-xl tracking-tight leading-none">
-              AEC&nbsp;Constellation
+              The Language of Spaces
             </h1>
             <ul className="text-[12px] text-slate-300 mt-3 leading-snug space-y-1.5">
               <li>

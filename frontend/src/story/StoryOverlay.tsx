@@ -149,7 +149,7 @@ export default function StoryOverlay(props: StoryOverlayProps) {
       <div className="story-col" />
       <div className="story-topfade" />
       <div className="story-brand">
-        <span className="text-white font-semibold">AEC Constellation</span>
+        <span className="text-white font-semibold">The Language of Spaces</span>
         <span className="story-brand-sub">
           <span className="text-slate-500 mx-2">·</span>
           How embeddings work
@@ -177,7 +177,7 @@ export default function StoryOverlay(props: StoryOverlayProps) {
       {/* Landing screen: what this is, before the story starts */}
       <section ref={introRef} data-slot="intro" className="story-intro">
         <div className="story-intro-inner">
-          <div className="story-intro-eyebrow">AEC Constellation</div>
+          <div className="story-intro-eyebrow">The Language of Spaces</div>
           <h1 className="story-intro-title font-display">Your AI still hasn’t found what it’s looking for.</h1>
           <p className="story-intro-sub">Fine-tuning a model to learn industry terms can help.</p>
           <p className="story-intro-p">
