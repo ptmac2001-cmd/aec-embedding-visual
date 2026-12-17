@@ -179,10 +179,10 @@ export default function StoryOverlay(props: StoryOverlayProps) {
         <div className="story-intro-inner">
           <div className="story-intro-eyebrow">AEC Constellation</div>
           <h1 className="story-intro-title font-display">Your AI still hasn’t found what it’s looking for.</h1>
-          <p className="story-intro-sub">Fine-tuning a model to learn industry terms can help. Scroll to see how.</p>
+          <p className="story-intro-sub">Fine-tuning a model to learn industry terms can help.</p>
           <p className="story-intro-p">
             Each point <span className="story-intro-where-wide">on the right</span><span className="story-intro-where-narrow">above</span> is one of <b>{(props.termCount || 16803).toLocaleString('en-US')}</b> building
-            industry terms, from products and systems to spaces and roles. Similar meanings sit close together.
+            industry terms, from products and systems to spaces and roles. Similar meanings are mapped closer together.
           </p>
           <div className="story-intro-btns">
             <button className="story-intro-btn story-intro-btn--primary" onClick={() => scrollToSlot(0)}>
